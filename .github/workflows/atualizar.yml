@@ -1,0 +1,46 @@
+name: Atualizar e publicar o Radar TO
+
+on:
+  schedule:
+    - cron: '12 6 * * *'   # todo dia, 03h12 em Brasília (06h12 UTC)
+  workflow_dispatch:      # também dá para rodar à mão
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Coletar dados oficiais
+        id: coleta
+        env:
+          RADAR_REPO: ${{ github.server_url }}/${{ github.repository }}
+        run: python3 coleta/coletar.py
+      - name: Conferir se todos os arquivos foram gerados
+        id: confere
+        run: |
+          ok=1
+          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara; do
+            if [ ! -s "site/dados/$f.json" ]; then echo "FALTANDO: $f"; ok=0; fi
+          done
+          if [ "$ok" = "1" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "ok=0" >> "$GITHUB_OUTPUT"; fi
+      # Se a coleta falhar, não publica: o site fica com a última versão boa do branch gh-pages
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1'
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1'
