@@ -17,7 +17,7 @@ guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados 
 | Prefeitura de Palmas | Despesas (movimentos), diárias, licitações | Portal da Transparência da Prefeitura |
 | Promessas e fórum | O que cada vereador/deputado propôs e a situação oficial; fórum online (recados guardados no Supabase; leitura e escrita sem conta) | Nexlegis, SAPL ALETO, Supabase |
 | Salários e verbas | Subsídio de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara (vereadores e equipe de cada gabinete); verba de gabinete; partido de cada um | Leis, decretos, Manual do Parlamentar e portal da Câmara (NucleoGov) |
-| Pergunte | Busca local em todos os dados + resposta opcional com IA (chave do Google Gemini do próprio visitante) | Todos os JSON do site |
+| Pergunte | Busca local em todos os dados + resposta opcional com IA (chave do OpenRouter ou do Google Gemini do próprio visitante) | Todos os JSON do site |
 | Fontes e método | Fontes, limites, regra da agenda e canal de correção | — |
 
 Cada número tem link para a fonte oficial. Somas e agrupamentos feitos pelo site são identificados como cálculo
@@ -71,8 +71,9 @@ Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + N
 ## Aba Pergunte (IA opcional)
 
 - Sem chave, a aba faz uma busca local determinística em todos os JSON e mostra trechos e links.
-- Com uma chave da API Google Gemini colada pelo visitante, o navegador envia a pergunta e os trechos
-  relacionados direto ao Google e mostra a resposta. A chave fica somente no `localStorage` do navegador.
+- Com uma chave do OpenRouter (padrão, plano grátis: modelo `openrouter/free`) ou do Google Gemini colada pelo visitante, o navegador envia a pergunta, o prompt de sistema e os trechos
+  relacionados direto ao provedor e mostra a resposta. A chave fica somente no `localStorage` do navegador.
+- A IA recebe a instrução de responder só com os dados do site e dizer quando o site não coleta a informação.
 - Nenhuma chave de IA fica no repositório ou no site.
 
 ## Limites conhecidos

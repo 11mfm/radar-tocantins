@@ -9,6 +9,11 @@
   var RESUMO = null;
   var GEM_KEY = 'radar_gemini_chave';
   var GEM_MOD = 'radar_gemini_modelo';
+  var OR_KEY = 'radar_openrouter_chave';
+  var OR_MOD = 'radar_openrouter_modelo';
+  var IA_PROV = 'radar_ia_provedor';
+  var IA_URL_OR = 'https://openrouter.ai/api/v1/chat/completions';
+  var IA_URL_GEM = 'https://generativelanguage.googleapis.com/v1beta/models/';
   var MURAL_KEY = 'radar_mural';
 
   // ------------------------------------------------------------------ util
@@ -430,32 +435,79 @@
     }).join('');
     return blocks.replace(/https?:\/\/[^\s<)]+/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'; });
   }
-  function geminiCfg() {
+  function iaModeloPadrao(prov) { return prov === 'gemini' ? 'gemini-2.5-flash' : 'openrouter/free'; }
+  function iaNome(prov) { return prov === 'gemini' ? 'Google Gemini' : 'OpenRouter'; }
+  function iaCfgDe(prov) {
     try {
-      var k = localStorage.getItem(GEM_KEY) || '';
+      var k = localStorage.getItem(prov === 'gemini' ? GEM_KEY : OR_KEY) || '';
       if (!k) return null;
-      return { chave: k, modelo: localStorage.getItem(GEM_MOD) || 'gemini-2.5-flash' };
+      return { provedor: prov, chave: k, modelo: localStorage.getItem(prov === 'gemini' ? GEM_MOD : OR_MOD) || iaModeloPadrao(prov) };
     } catch (e) { return null; }
   }
-  function perguntarGemini(pergunta, contexto) {
-    var cfg = geminiCfg();
-    if (!cfg) return Promise.reject(new Error('sem chave'));
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(cfg.modelo) + ':generateContent?key=' + encodeURIComponent(cfg.chave);
-    var sys = 'Você é o assistente do site Radar Tocantins. Responda em português do Brasil, de forma curta e direta, usando SOMENTE os dados fornecidos abaixo e o que estiver explícito sobre limites. Nunca invente números, nomes, datas ou valores. Quando um número aparecer nos dados, cite-o e inclua o link da fonte quando houver. Se os dados não tiverem a informação, diga que o site não coleta essa informação. Não dê nota, opinião ou acusação. Formate em texto simples, com listas quando ajudar.';
+  function iaProvedorAtivo() {
+    try {
+      var p = localStorage.getItem(IA_PROV);
+      if (p === 'gemini' || p === 'openrouter') return p;
+      if ((localStorage.getItem(GEM_KEY) || '') && !(localStorage.getItem(OR_KEY) || '')) return 'gemini';
+      return 'openrouter';
+    } catch (e) { return 'openrouter'; }
+  }
+  function iaCfg() { return iaCfgDe(iaProvedorAtivo()); }
+  function iaErro(r, j) {
+    var m = (j && j.error && (j.error.message || j.error)) || '';
+    if (typeof m !== 'string') m = '';
+    if (r.status === 401 || r.status === 403) return m || 'chave inválida ou sem permissão';
+    if (r.status === 429) return 'limite de uso grátis atingido; tente de novo mais tarde';
+    return m || ('erro ' + r.status);
+  }
+  function iaSistema() {
+    return 'Você é o assistente do site Radar Tocantins. Responda em português do Brasil, de forma curta e direta, usando SOMENTE os dados fornecidos abaixo e o que estiver explícito sobre limites. Nunca invente números, nomes, datas ou valores. Quando um número aparecer nos dados, cite-o e inclua o link da fonte quando houver. Se os dados não tiverem a informação, diga que o site não coleta essa informação. Não dê nota, opinião ou acusação. Formate em texto simples, com listas quando ajudar.';
+  }
+  function perguntarOpenRouter(cfg, pergunta, contexto) {
+    var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.chave, 'X-Title': 'Radar Tocantins' };
+    try { if (location.origin && location.origin !== 'null') headers['HTTP-Referer'] = location.origin; } catch (e) { /* ok */ }
     var body = {
-      system_instruction: { parts: [{ text: sys }] },
+      model: cfg.modelo || 'openrouter/free',
+      messages: [
+        { role: 'system', content: iaSistema() },
+        { role: 'user', content: 'Pergunta: ' + pergunta + '\n\nDADOS OFICIAIS (trechos do site):\n' + contexto }
+      ],
+      temperature: 0.2,
+      max_tokens: 900
+    };
+    return fetch(IA_URL_OR, { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = JSON.parse(t); } catch (e) { /* ok */ }
+        if (!r.ok) throw new Error(iaErro(r, j));
+        var m = j && j.choices && j.choices[0] && j.choices[0].message;
+        var txt = m ? (typeof m.content === 'string' ? m.content : (Array.isArray(m.content) ? m.content.map(function (x) { return x && x.text || ''; }).join('') : '')) : '';
+        txt = (txt || '').trim();
+        if (!txt) throw new Error(j && j.error ? iaErro(r, j) : 'a IA não retornou texto');
+        return txt;
+      });
+    });
+  }
+  function perguntarGemini(cfg, pergunta, contexto) {
+    var url = IA_URL_GEM + encodeURIComponent(cfg.modelo) + ':generateContent?key=' + encodeURIComponent(cfg.chave);
+    var body = {
+      system_instruction: { parts: [{ text: iaSistema() }] },
       contents: [{ role: 'user', parts: [{ text: 'Pergunta: ' + pergunta + '\n\nDADOS OFICIAIS (trechos do site):\n' + contexto }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
     };
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
       return r.json().then(function (j) {
-        if (!r.ok) throw new Error((j.error && j.error.message) || ('erro ' + r.status));
+        if (!r.ok) throw new Error(iaErro(r, j));
         var p = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
         var txt = (p || []).map(function (x) { return x.text || ''; }).join('').trim();
         if (!txt) throw new Error('a IA não retornou texto');
         return txt;
       });
     });
+  }
+  function perguntarIA(pergunta, contexto) {
+    var cfg = iaCfg();
+    if (!cfg) return Promise.reject(new Error('sem chave'));
+    return cfg.provedor === 'gemini' ? perguntarGemini(cfg, pergunta, contexto) : perguntarOpenRouter(cfg, pergunta, contexto);
   }
 
   // --------------------------------------------------------------- páginas
@@ -855,7 +907,9 @@
   }
 
   function paginaPergunte() {
-    var cfg = geminiCfg();
+    var cfg = iaCfg();
+    var prov = cfg ? cfg.provedor : iaProvedorAtivo();
+    var mod = cfg ? cfg.modelo : iaModeloPadrao(prov);
     var h = '<section><span class="eye">Pergunte aos dados</span><h2>Pergunte o que quiser sobre os dados oficiais</h2>' +
       '<p class="sub">A busca abaixo procura, na hora, em todos os dados do site: emendas, despesas, diárias, licitações, proposições da Câmara e da Assembleia, salários e verbas. Ela mostra os trechos e os links das fontes, sem inventar.</p>' +
       '<div class="chat" id="chat">' +
@@ -863,10 +917,12 @@
       '</div>' +
       '<form class="chatform" id="chat-form"><input id="chat-q" type="search" autocomplete="off" placeholder="Digite sua pergunta" aria-label="Sua pergunta"><button type="submit" id="chat-btn">Perguntar</button></form>' +
       '<ul class="chips" id="chat-ex"><li class="chip">Quanto ganha o governador e quanto custa o gabinete dele?</li><li class="chip">Qual o salário e a verba do deputado estadual?</li><li class="chip">O que o vereador Rubens Uchôa mais propôs em 2026?</li><li class="chip">Onde foram as emendas para Palmas?</li><li class="chip">Quais as maiores despesas do Estado em 2026?</li></ul>' +
-      '<div class="ia-box" id="ia-box"><strong>Resposta com IA (opcional).</strong> Sem chave, a busca acima já responde com os dados e os links. Se quiser uma resposta escrita em linguagem natural, cole uma chave da API do Google Gemini. A chave fica somente neste navegador e é usada direto do seu navegador para o Google; ela não vai para o servidor do site. A IA recebe só os trechos relacionados à sua pergunta; ela não lê os PDFs completos. <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Pegar uma chave no Google AI Studio</a>.' +
+      '<div class="ia-box" id="ia-box"><strong>Resposta com IA (opcional).</strong> Sem chave, a busca acima já responde com os dados e os links. Se quiser uma resposta escrita em linguagem natural, cole uma chave do OpenRouter (plano grátis) ou do Google Gemini. A chave fica somente neste navegador e é usada direto do seu navegador para o provedor; ela não vai para o servidor do site. A IA recebe só os trechos relacionados à sua pergunta; ela não lê os PDFs completos. <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Pegar uma chave no OpenRouter</a> · <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">' +
-      '<input id="ia-chave" type="password" placeholder="Cole sua chave da API Gemini" value="' + esc(cfg ? cfg.chave : '') + '" autocomplete="off">' +
-      '<select id="ia-modelo"><option value="gemini-2.5-flash"' + (!cfg || cfg.modelo === 'gemini-2.5-flash' ? ' selected' : '') + '>gemini-2.5-flash</option><option value="gemini-2.0-flash"' + (cfg && cfg.modelo === 'gemini-2.0-flash' ? ' selected' : '') + '>gemini-2.0-flash</option></select>' +
+      '<select id="ia-provedor" aria-label="Provedor de IA"><option value="openrouter"' + (prov === 'openrouter' ? ' selected' : '') + '>OpenRouter (grátis)</option><option value="gemini"' + (prov === 'gemini' ? ' selected' : '') + '>Google Gemini</option></select>' +
+      '<input id="ia-chave" type="password" placeholder="Cole sua chave do OpenRouter" value="' + esc(cfg ? cfg.chave : '') + '" autocomplete="off">' +
+      '<input id="ia-modelo" type="text" placeholder="Modelo" value="' + esc(mod) + '" autocomplete="off" aria-label="Modelo de IA" style="min-width:180px">' +
+      '<span class="mute" id="ia-dica">Modelo openrouter/free escolhe um modelo grátis.</span>' +
       '<button class="btn" type="button" id="ia-salvar">Salvar neste navegador</button>' +
       '<button class="btn ghost" type="button" id="ia-apagar">Remover chave</button>' +
       '<span id="ia-status" class="mute">' + (cfg ? 'IA ativa com a sua chave.' : 'IA desligada (usa só a busca local).') + '</span></div></div>' +
@@ -911,16 +967,33 @@
       });
     });
     var salvar = el('ia-salvar'), apagar = el('ia-apagar'), status = el('ia-status');
+    var selProv = el('ia-provedor'), inpChave = el('ia-chave'), inpMod = el('ia-modelo'), dica = el('ia-dica');
+    function provedorSel() { return selProv && selProv.value === 'gemini' ? 'gemini' : 'openrouter'; }
+    function aplicarProvedor() {
+      var p = provedorSel();
+      var c = iaCfgDe(p);
+      if (inpChave) { inpChave.value = c ? c.chave : ''; inpChave.placeholder = 'Cole sua chave do ' + iaNome(p); }
+      if (inpMod) inpMod.value = c ? c.modelo : iaModeloPadrao(p);
+      if (dica) dica.textContent = p === 'gemini' ? 'Ex.: gemini-2.5-flash ou gemini-2.0-flash.' : 'Modelo openrouter/free escolhe um modelo grátis.';
+      if (status) status.textContent = c ? ('IA ativa com a sua chave (' + iaNome(p) + ').') : 'IA desligada (usa só a busca local).';
+    }
+    if (selProv) selProv.addEventListener('change', aplicarProvedor);
     if (salvar) salvar.addEventListener('click', function () {
-      var k = (el('ia-chave').value || '').trim();
+      var p = provedorSel();
+      var k = (inpChave.value || '').trim();
+      var m = (inpMod.value || '').trim() || iaModeloPadrao(p);
+      var ck = p === 'gemini' ? GEM_KEY : OR_KEY, cm = p === 'gemini' ? GEM_MOD : OR_MOD;
       try {
-        if (k) { localStorage.setItem(GEM_KEY, k); localStorage.setItem(GEM_MOD, el('ia-modelo').value); status.textContent = 'IA ativa com a sua chave.'; }
-        else { localStorage.removeItem(GEM_KEY); status.textContent = 'IA desligada (usa só a busca local).'; }
+        localStorage.setItem(IA_PROV, p);
+        if (k) { localStorage.setItem(ck, k); localStorage.setItem(cm, m); status.textContent = 'IA ativa com a sua chave (' + iaNome(p) + ').'; }
+        else { localStorage.removeItem(ck); status.textContent = 'IA desligada (usa só a busca local).'; }
       } catch (e) { status.textContent = 'Não foi possível salvar neste navegador.'; }
     });
     if (apagar) apagar.addEventListener('click', function () {
-      try { localStorage.removeItem(GEM_KEY); } catch (e) { /* ok */ }
-      el('ia-chave').value = '';
+      var p = provedorSel();
+      var ck = p === 'gemini' ? GEM_KEY : OR_KEY, cm = p === 'gemini' ? GEM_MOD : OR_MOD;
+      try { localStorage.removeItem(ck); localStorage.removeItem(cm); } catch (e) { /* ok */ }
+      if (inpChave) inpChave.value = '';
       status.textContent = 'Chave removida. IA desligada (usa só a busca local).';
     });
   }
@@ -929,15 +1002,20 @@
       var idx = r[0], d = r[1];
       var achados = buscarIndice(idx, q, 10);
       bot.innerHTML = '<div class="who">Radar Tocantins · busca nos dados</div>' + respostaLocal(q, d, achados);
-      var cfg = geminiCfg();
+      var cfg = iaCfg();
       if (!cfg) return;
       var ctx = montarContexto(q, d, achados);
-      var b2 = addBot('<p>Pensando…</p>', 'IA (Google Gemini · usa a sua chave)');
-      return perguntarGemini(q, ctx).then(function (txt) {
-        b2.innerHTML = '<div class="who">IA (Google Gemini · usa a sua chave)</div>' + textoParaHtml(txt) +
+      var nomeIa = 'IA (' + iaNome(cfg.provedor) + ' · usa a sua chave)';
+      var b2 = document.createElement('div');
+      b2.className = 'msg bot';
+      b2.innerHTML = '<div class="who">' + esc(nomeIa) + '</div><p>Pensando…</p>';
+      var chatEl = el('chat');
+      if (chatEl) chatEl.appendChild(b2);
+      return perguntarIA(q, ctx).then(function (txt) {
+        b2.innerHTML = '<div class="who">' + esc(nomeIa) + '</div>' + textoParaHtml(txt) +
           '<p class="fonte">Resposta gerada por IA a partir dos dados do site. Confira no link da fonte. Se algo parecer estranho, abra uma correção.</p>';
       }).catch(function (err) {
-        b2.innerHTML = '<div class="who">IA (Google Gemini)</div><p>Não foi possível falar com a IA: ' + esc(err.message || err) + '. A resposta da busca local acima continua valendo.</p>';
+        b2.innerHTML = '<div class="who">IA (' + esc(iaNome(cfg.provedor)) + ')</div><p>Não foi possível falar com a IA: ' + esc(err.message || err) + '. A resposta da busca local acima continua valendo.</p>';
       });
     }).catch(function (err) {
       bot.innerHTML = '<div class="who">Radar Tocantins</div><p>Não foi possível carregar os dados: ' + esc(err.message || err) + '.</p>';
