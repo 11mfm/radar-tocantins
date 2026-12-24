@@ -2,11 +2,13 @@ name: Atualizar e publicar o Radar TO
 
 on:
   schedule:
-    - cron: '12 6 * * *'   # todo dia, 03h12 em Brasília (06h12 UTC)
+    # O GitHub dispara a cada hora; o script coleta/agenda.py sorteia 1 ou 2 horas
+    # por dia (mínimo de 4h entre elas) e agenda nova tentativa 3 a 5h após falha.
+    - cron: '17 * * * *'
   workflow_dispatch:      # também dá para rodar à mão
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -23,24 +25,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Decidir se é hora de coletar
+        id: decide
+        run: python3 coleta/agenda.py decidir >> "$GITHUB_OUTPUT"
       - name: Coletar dados oficiais
         id: coleta
+        if: steps.decide.outputs.rodar == 'true'
         env:
           RADAR_REPO: ${{ github.server_url }}/${{ github.repository }}
         run: python3 coleta/coletar.py
       - name: Conferir se todos os arquivos foram gerados
         id: confere
+        if: steps.coleta.outcome == 'success'
         run: |
           ok=1
-          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara; do
+          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara camara_proposicoes aleto salarios; do
             if [ ! -s "site/dados/$f.json" ]; then echo "FALTANDO: $f"; ok=0; fi
           done
           if [ "$ok" = "1" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "ok=0" >> "$GITHUB_OUTPUT"; fi
       # Se a coleta falhar, não publica: o site fica com a última versão boa do branch gh-pages
       - uses: actions/configure-pages@v5
+        if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1'
       - uses: actions/upload-pages-artifact@v3
         if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1'
         with:
           path: site
       - uses: actions/deploy-pages@v4
         if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1'
+      - name: Registrar resultado na agenda
+        if: always() && steps.coleta.outcome != 'skipped'
+        env:
+          RESULTADO: ${{ steps.coleta.outcome == 'success' && 'ok' || 'falha' }}
+        run: |
+          python3 coleta/agenda.py concluir "$RESULTADO"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/agenda.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore: registrar execução da coleta ($RESULTADO)"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME:-main}" || echo "aviso: não foi possível enviar a agenda"
