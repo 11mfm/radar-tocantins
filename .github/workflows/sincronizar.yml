@@ -1,0 +1,31 @@
+name: Aplicar pacote de arquivos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruir pacote e aplicar
+        run: |
+          python3 - <<'PY'
+          import base64, glob, gzip, io, tarfile
+          partes = sorted(glob.glob('.github/entrega/p*.b64'))
+          b64 = ''.join(open(p, encoding='utf-8').read().strip() for p in partes)
+          raw = gzip.decompress(base64.b64decode(b64))
+          with tarfile.open(fileobj=io.BytesIO(raw), mode='r:') as t:
+              t.extractall('.')
+          print('partes aplicadas:', len(partes))
+          PY
+          git rm -q -r .github/entrega .github/workflows/sincronizar.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Atualiza app.js, index.html, estilo.css, README e coletar.py (visual novo, ALETO, salarios, vereadores, agenda)"
+          git push origin HEAD:main
