@@ -1,0 +1,32 @@
+name: Sincronizar forum
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Baixar pacote
+        run: |
+          curl -fsSL -H "Accept: application/octet-stream" -o /tmp/pacote.tar.gz "https://filebin.net/radar-tocantins-20261224/radar-forum-20261224b.tar.gz"
+          sha256sum /tmp/pacote.tar.gz
+          echo "ac4980d2f8c2d06721aadcb8edf33fb66a58feab673fc3c2dbfd880bdc2f2995  /tmp/pacote.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/pacote.tar.gz -C .
+          ls -la site/app.js site/forum-config.js site/index.html site/estilo.css README.md
+      - name: Remover workflow temporario
+        run: rm -f .github/workflows/sincronizar.yml
+      - name: Commit e push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "feat: forum online no Supabase, sem conta GitHub"
+          git push origin HEAD:main
