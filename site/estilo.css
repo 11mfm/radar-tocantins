@@ -157,6 +157,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
 
 /* mural */
 .mural-form{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.mural-form[hidden]{display:none}
 .mural-form input,.mural-form textarea{font:inherit;font-size:.95rem;border:1px solid var(--hair);border-radius:10px;padding:9px 11px;background:var(--paper)}
 .mural-form textarea{min-height:84px;resize:vertical}
 .post{border:1px solid var(--hair);border-radius:14px;padding:10px 12px;margin:0 0 8px;background:var(--paper)}

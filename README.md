@@ -15,7 +15,7 @@ guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados 
 | Emendas para Palmas | Emendas recebidas pela Prefeitura (federal, estadual e municipal) | Portal da Transparência da Prefeitura |
 | Governo do TO | Despesas 2026 por órgão/área/fornecedor, diárias, licitações | Portal da Transparência do TO, PNCP |
 | Prefeitura de Palmas | Despesas (movimentos), diárias, licitações | Portal da Transparência da Prefeitura |
-| Promessas e fórum | O que cada vereador/deputado propôs e a situação oficial; fórum online (recados publicados como issues do GitHub, leitura pública) | Nexlegis, SAPL ALETO, GitHub Issues |
+| Promessas e fórum | O que cada vereador/deputado propôs e a situação oficial; fórum online (recados guardados no Supabase; leitura e escrita sem conta) | Nexlegis, SAPL ALETO, Supabase |
 | Salários e verbas | Subsídio de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara (vereadores e equipe de cada gabinete); verba de gabinete; partido de cada um | Leis, decretos, Manual do Parlamentar e portal da Câmara (NucleoGov) |
 | Pergunte | Busca local em todos os dados + resposta opcional com IA (chave do Google Gemini do próprio visitante) | Todos os JSON do site |
 | Fontes e método | Fontes, limites, regra da agenda e canal de correção | — |
@@ -44,6 +44,7 @@ RADAR_AGENDA_ARQUIVO=/tmp/agenda.json python3 coleta/agenda.py concluir falha --
 - `coleta/coletar.py` — coletor em Python, sem dependências externas. Grava `site/dados/*.json`.
 - `coleta/agenda.py` — sorteio de horários, intervalo mínimo e nova tentativa após falha.
 - `site/` — site estático (HTML + CSS + JS puro), sem build. Lê os JSON de `site/dados/`.
+- `site/forum-config.js` — endereço e chave pública (publishable) do projeto Supabase usado pelo fórum.
 - `.github/workflows/atualizar.yml` — robô: decide se coleta, coleta, confere os arquivos, publica no GitHub Pages
   e registra o resultado na agenda.
 
@@ -86,7 +87,7 @@ Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + N
   oficial (NucleoGov): subsídio dos vereadores e equipe de cada gabinete. A folha do Estado bloqueia robô; a da
   ALETO exige captcha; a da Prefeitura (portaldatransparencia.palmas.to.gov.br) não respondeu.
 - Verba indenizatória da ALETO está em PDF; a Codap dos vereadores fica no Prodata (bloqueou o robô, 403).
-- Fórum: os recados são issues do repositório no GitHub; escrever exige conta GitHub gratuita.
+- Fórum: os recados ficam na tabela `forum_recados` do Supabase e qualquer pessoa lê e escreve sem conta; o site não edita nem apaga (a remoção é feita pelo painel do Supabase).
 - Sites que não responderam ao robô (timeout): transparencia.to.gov.br, portaldatransparencia.palmas.to.gov.br,
   dadosabertos.palmas.to.gov.br, diariooficial.palmas.to.gov.br e legislativo.palmas.to.gov.br.
   Portal da Transparência Federal e Atricon (radar de terceiros): captcha/403; ficam como links. Previpalmas: sem

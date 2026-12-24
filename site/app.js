@@ -651,73 +651,90 @@
       return h;
     });
   }
-  function repoParts() {
-    var m = meta && meta.repo ? /github\.com\/([^/]+)\/([^/?#]+)/.exec(meta.repo) : null;
-    return m ? { own: m[1], repo: m[2].replace(/\.git$/, '') } : null;
+  function forumCfg() {
+    var c = (typeof window !== 'undefined') && window.FORUM_CONFIG;
+    return (c && c.url && c.key) ? { url: String(c.url).replace(/\/+$/, ''), key: String(c.key) } : null;
+  }
+  function dataHoraBR(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return dataBR(iso);
+    return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Araguaina' });
   }
   function forumHtml() {
-    var rp = repoParts();
-    var repo = rp ? 'https://github.com/' + rp.own + '/' + rp.repo : '';
     var cats = ['Promessa não cumprida', 'Obra parada', 'O que foi cumprido', 'Cobrança ou pedido', 'Outro assunto'];
     return '<section id="forum"><span class="eye">Fórum dos moradores</span><h2>Fórum: o que prometeram, o que cumpriram, o que falta</h2>' +
-      '<p class="sub">Aqui qualquer pessoa lê os recados. Para escrever, é preciso entrar com uma conta gratuita do GitHub: o seu recado vira uma <strong>issue pública</strong> no repositório do projeto e qualquer pessoa pode responder nela. O site não edita nem confere os recados; ele só mostra o que está publicado lá.</p>' +
+      '<p class="sub">Aqui qualquer pessoa lê os recados e também pode escrever, sem precisar de conta. O recado fica guardado num banco de dados (Supabase) e aparece na hora para todo mundo. O site não confere o que é escrito: cada pessoa é responsável pelo seu recado.</p>' +
       '<div class="tools"><button class="btn" type="button" id="forum-novo">Escrever no fórum</button> ' +
-      '<button class="btn ghost" type="button" id="forum-atualizar">Atualizar recados</button>' +
-      (repo ? ' <a class="btn ghost" href="' + esc(repo + '/issues') + '" target="_blank" rel="noopener">Ver todos no GitHub</a>' : '') + '</div>' +
+      '<button class="btn ghost" type="button" id="forum-atualizar">Atualizar recados</button></div>' +
       '<form class="mural-form" id="forum-form" hidden>' +
       '<label class="field" for="f-cat">Assunto<select id="f-cat">' + cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '</select></label>' +
       '<input id="f-onde" maxlength="90" placeholder="Bairro, setor ou órgão (opcional)" autocomplete="off">' +
       '<textarea id="f-texto" maxlength="1500" placeholder="Conte o fato: o que prometeram, quem prometeu, quando, onde e o que falta. Se tiver link da fonte, cole aqui." required></textarea>' +
       '<input id="f-fonte" maxlength="300" placeholder="Link da fonte (opcional)" autocomplete="off">' +
-      '<div class="mut e">Ao clicar, o GitHub abre uma página para você entrar (ou criar conta grátis) e confirmar a publicação. O texto vai junto; não precisa digitar de novo.</div>' +
-      '<div><button class="btn" type="submit">Continuar no GitHub para publicar</button> <button class="btn ghost" type="button" id="forum-cancelar">Cancelar</button></div></form>' +
+      '<div class="mut e">Ao clicar em publicar, o recado aparece aqui na hora para todo mundo. Não use dados pessoais de terceiros, ofensas ou acusação sem prova.</div>' +
+      '<div><button class="btn" type="submit" id="forum-publicar">Publicar recado</button> <button class="btn ghost" type="button" id="forum-cancelar">Cancelar</button></div>' +
+      '<div id="forum-status" class="mut e" role="status"></div></form>' +
       '<div id="forum-posts"><p class="sem">Carregando recados…</p></div>' +
-      '<p class="fonte">Regras: sem dados pessoais de terceiros, sem ofensas e sem acusação sem prova. Promessa não cumprida não é crime: registre o fato, o local e a data. Promessa cumprida também vale. O site não apaga nem muda o que está no fórum; para pedir remoção de algo irregular, abra uma issue no mesmo repositório.</p></section>';
+      '<p class="fonte">Regras: sem dados pessoais de terceiros, sem ofensas e sem acusação sem prova. Promessa não cumprida não é crime: registre o fato, o local e a data. Promessa cumprida também vale. O site não edita nem apaga recados; para pedir remoção de algo irregular, use o canal de correção do repositório do projeto.</p></section>';
   }
   function ligarForum() {
-    var box = el('forum-posts'), form = el('forum-form'), rp = repoParts();
+    var box = el('forum-posts'), form = el('forum-form'), cfg = forumCfg();
     if (!box || !form) return;
+    var btnPub = el('forum-publicar'), status = el('forum-status');
     function abrir(v) { form.hidden = !v; if (v) { var t = el('f-texto'); if (t) t.focus(); } }
     el('forum-novo').addEventListener('click', function () { abrir(form.hidden); });
     el('forum-cancelar').addEventListener('click', function () { abrir(false); });
+    function authHeaders(extra) {
+      var h = { 'apikey': cfg.key, 'Authorization': 'Bearer ' + cfg.key };
+      if (extra) { for (var k in extra) h[k] = extra[k]; }
+      return h;
+    }
     function carregar() {
-      if (!rp) { box.innerHTML = '<p class="sem">O fórum precisa do endereço do repositório. Veja o arquivo meta.json.</p>'; return; }
+      if (!cfg) { box.innerHTML = '<p class="sem">O fórum ainda não foi configurado neste site. Tente de novo mais tarde.</p>'; return; }
       box.innerHTML = '<p class="sem">Carregando recados…</p>';
-      fetch('https://api.github.com/repos/' + rp.own + '/' + rp.repo + '/issues?state=all&per_page=60&sort=created&direction=desc', { headers: { 'Accept': 'application/vnd.github+json' } })
+      fetch(cfg.url + '/rest/v1/forum_recados?select=criado_em,categoria,onde,texto,fonte&order=criado_em.desc&limit=60', { headers: authHeaders() })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (lista) {
-          var posts = lista.filter(function (x) { return !x.pull_request && x.title && x.title.indexOf('[Fórum]') === 0; });
+        .then(function (posts) {
           if (!posts.length) {
             box.innerHTML = '<p class="sem">Nenhum recado publicado ainda. Seja a primeira pessoa: clique em “Escrever no fórum”.</p>';
             return;
           }
           box.innerHTML = '<p class="mut e">' + n(posts.length) + ' recado(s) publicado(s). O site mostra até 60, do mais novo para o mais antigo.</p>' + posts.map(function (p) {
-            var txt = String(p.body || '').replace(/\r/g, '').trim();
-            var curto = txt.length > 420 ? txt.slice(0, 420) + '…' : txt;
-            var t = p.title.replace('[Fórum]', '').trim();
-            return '<div class="post"><div class="meta">' + esc(p.user ? p.user.login : 'alguém') + ' · ' + esc(dataBR(p.created_at)) +
-              ' · ' + (p.state === 'closed' ? 'encerrado' : 'aberto') + ' · ' + n(p.comments || 0) + ' resposta(s)</div>' +
-              '<h3 style="margin:0 0 4px;font-size:1rem">' + esc(t) + '</h3><p>' + esc(curto) + '</p>' +
-              '<p class="fonte"><a href="' + esc(p.html_url) + '" target="_blank" rel="noopener">abrir e responder no GitHub</a></p></div>';
+            var fonte = String(p.fonte || '').trim();
+            return '<div class="post"><div class="meta">' + esc(p.categoria || 'Recado') + (p.onde ? ' · ' + esc(p.onde) : '') + ' · ' + esc(dataHoraBR(p.criado_em)) + '</div>' +
+              '<p>' + esc(p.texto) + '</p>' +
+              (fonte && /^https?:\/\//i.test(fonte) ? '<p class="fonte"><a href="' + esc(fonte) + '" target="_blank" rel="noopener">link informado no recado</a></p>' : '') + '</div>';
           }).join('');
         })
         .catch(function (err) {
-          box.innerHTML = '<p class="sem">Não foi possível carregar o fórum agora (' + esc(err.message) + '). O GitHub limita leituras sem conta. ' +
-            '<a href="https://github.com/' + rp.own + '/' + rp.repo + '/issues" target="_blank" rel="noopener">Ver os recados direto no GitHub</a>.</p>';
+          box.innerHTML = '<p class="sem">Não foi possível carregar o fórum agora (' + esc(err.message) + '). Tente de novo em alguns segundos.</p>';
         });
     }
     el('forum-atualizar').addEventListener('click', carregar);
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      var cat = el('f-cat').value, onde = (el('f-onde').value || '').trim(), txt = (el('f-texto').value || '').trim(), fontel = (el('f-fonte').value || '').trim();
+      if (!cfg) { alert('O fórum ainda não foi configurado neste site.'); return; }
+      var cat = el('f-cat').value, onde = (el('f-onde').value || '').trim(), txt = (el('f-texto').value || '').trim(), fnt = (el('f-fonte').value || '').trim();
       if (txt.length < 20) { alert('Escreva um pouco mais: conte o fato com o local e a data.'); return; }
-      if (!rp) { alert('O fórum precisa do endereço do repositório.'); return; }
-      var resumo = txt.replace(/\s+/g, ' ').slice(0, 70);
-      var titulo = '[Fórum] ' + cat + (onde ? ' — ' + onde : '') + ': ' + resumo;
-      var corpo = txt + '\n\n' + (onde ? 'Local: ' + onde + '\n' : '') + (fontel ? 'Fonte: ' + fontel + '\n' : '') +
-        '\nEnviado pelo fórum do Radar Tocantins em ' + new Date().toLocaleDateString('pt-BR') + '.';
-      var url = 'https://github.com/' + rp.own + '/' + rp.repo + '/issues/new?title=' + encodeURIComponent(titulo) + '&body=' + encodeURIComponent(corpo);
-      window.open(url, '_blank', 'noopener');
+      if (fnt && !/^https?:\/\//i.test(fnt)) { alert('O link da fonte precisa começar com http:// ou https://.'); return; }
+      if (txt.length > 1500 || onde.length > 90 || fnt.length > 300) { alert('Texto longo demais. Diminua o recado, o local ou o link.'); return; }
+      if (btnPub) btnPub.disabled = true;
+      if (status) status.textContent = 'Publicando…';
+      fetch(cfg.url + '/rest/v1/forum_recados', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ categoria: cat, onde: onde || null, texto: txt, fonte: fnt || null })
+      }).then(function (r) {
+        if (!r.ok) return r.text().then(function (t) { throw new Error('HTTP ' + r.status + (t ? ' — ' + String(t).slice(0, 120) : '')); });
+      }).then(function () {
+        form.reset();
+        if (status) status.textContent = 'Recado publicado.';
+        abrir(false);
+        carregar();
+      }).catch(function (err) {
+        if (status) status.textContent = 'Não foi possível publicar agora (' + err.message + '). Tente de novo.';
+      }).then(function () { if (btnPub) btnPub.disabled = false; });
     });
     carregar();
   }
@@ -1063,7 +1080,7 @@
         '<li>Emendas de deputados estaduais (emendas estaduais) ainda não são coletadas: o sistema TransfereTO/SEPLAN não respondeu ao robô.</li>' +
         '<li>Salários: o site mostra o subsídio fixado em lei/decreto e, para a Câmara de Palmas, a folha real publicada no portal (aba Salários). A folha do Estado bloqueia acesso automatizado; a da ALETO exige captcha; a da Prefeitura de Palmas (portaldatransparencia.palmas.to.gov.br/folhapagamento) não respondeu ao robô.</li>' +
         '<li>Verba indenizatória dos deputados estaduais está publicada só em PDF no site da ALETO; o site não lê esses PDFs.</li>' +
-        '<li>Fórum: os recados ficam publicados como issues no repositório do projeto no GitHub; para escrever é preciso conta GitHub (gratuita). O site só lê e mostra; não edita nem apaga.</li>' +
+        '<li>Fórum: os recados ficam numa tabela do Supabase (banco de dados online) e qualquer pessoa lê e escreve sem conta. O site não edita nem apaga; a remoção de recado irregular é feita pelo painel do projeto no Supabase.</li>' +
         '<li>Sites que não responderam ao robô (tempo esgotado) e ficaram fora: transparencia.to.gov.br, portaldatransparencia.palmas.to.gov.br, dadosabertos.palmas.to.gov.br, diariooficial.palmas.to.gov.br e legislativo.palmas.to.gov.br (portal antigo da Câmara).</li>' +
         '<li>Portal da Transparência Federal (portaldatransparencia.gov.br/localidades/1721000-palmas): mostra captcha para robôs; a API oficial pede uma chave pedida por e-mail. O radar do Atricon (radardatransparencia.atricon.org.br) é de terceiros e bloqueou o robô (403). Ficaram como links de consulta.</li>' +
         '<li>Previpalmas (previpalmas.to.gov.br/transparencia): portal oficial da previdência municipal; não tem dados abertos coletados pelo robô.</li>' +
