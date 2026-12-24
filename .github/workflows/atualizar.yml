@@ -39,7 +39,7 @@ jobs:
         if: steps.coleta.outcome == 'success'
         run: |
           ok=1
-          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara camara_proposicoes aleto salarios; do
+          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara camara_proposicoes camara_folha aleto salarios; do
             if [ ! -s "site/dados/$f.json" ]; then echo "FALTANDO: $f"; ok=0; fi
           done
           if [ "$ok" = "1" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "ok=0" >> "$GITHUB_OUTPUT"; fi
