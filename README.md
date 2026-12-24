@@ -9,8 +9,8 @@ guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados 
 | Aba | Conteúdo | Fonte |
 |---|---|---|
 | Início | Busca em todos os dados, divisão das proposições por grupo, visão geral | Todos os JSON do site |
-| Câmara de Palmas | Proposições de 2025–2026, vereadores (foto, partido quando a biografia cita, e-mail), ranking e lista filtrável; SAPL 2022–2024 | Nexlegis (API pública) e SAPL |
-| Assembleia do TO | 24 deputados estaduais (nome, partido, foto, contato) e proposições de 2025–2026 | ALETO (página de deputados) e SAPL da ALETO |
+| Câmara de Palmas | Proposições de 2025–2026, vereadores (foto, partido quando a biografia cita, e-mail), ranking e lista filtrável; SAPL 2022–2024; comissões, contatos, redes e temas dos 24 vereadores em exercício | Nexlegis (API pública), SAPL e Quem Resolve? |
+| Assembleia do TO | 24 deputados estaduais (nome, partido, foto, contato) e proposições de 2025–2026; comissões, contatos e redes; 8 deputados federais do TO; eleitos de 2026 no TO | ALETO (página de deputados), SAPL da ALETO e Quem Resolve? |
 | Emendas para o TO | Emendas parlamentares federais destinadas ao TO (autor, área, tipo, valores) | Portal da Transparência Federal, via Contas à Vista TO |
 | Emendas para Palmas | Emendas recebidas pela Prefeitura (federal, estadual e municipal) | Portal da Transparência da Prefeitura |
 | Governo do TO | Despesas 2026 por órgão/área/fornecedor, diárias, licitações | Portal da Transparência do TO, PNCP |
@@ -42,6 +42,7 @@ RADAR_AGENDA_ARQUIVO=/tmp/agenda.json python3 coleta/agenda.py concluir falha --
 ## Arquivos
 
 - `coleta/coletar.py` — coletor em Python, sem dependências externas. Grava `site/dados/*.json`.
+- `site/dados/quemresolve.json` — contatos, partido, comissões, redes e temas dos vereadores de Palmas, dos deputados estaduais e federais do TO, eleitos de 2026 no TO e fontes oficiais dos textos "Entenda" (coletado de quemresolve.org).
 - `coleta/agenda.py` — sorteio de horários, intervalo mínimo e nova tentativa após falha.
 - `site/` — site estático (HTML + CSS + JS puro), sem build. Lê os JSON de `site/dados/`.
 - `site/forum-config.js` — endereço e chave pública (publishable) do projeto Supabase usado pelo fórum.
@@ -57,7 +58,7 @@ python3 -m http.server 3000 --directory site
 # abra http://localhost:3000
 ```
 
-Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + Nexlegis), `camara_folha` (folha da Câmara), `aleto` (Assembleia).
+Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + Nexlegis), `camara_folha` (folha da Câmara), `aleto` (Assembleia), `quemresolve` (contatos, comissões e eleitos do TO).
 `salarios.json` é regravado em toda execução.
 
 ## Publicar no GitHub Pages
@@ -81,7 +82,8 @@ Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + N
 - O portal da Prefeitura de Palmas entrega as despesas pelos movimentos publicados no período vigente
   (na coleta de 23/12/2026: 01/12 a 21/12/2026).
 - O SAPL da Câmara de Palmas tem proposições até 2024; 2025–2026 vêm do Nexlegis.
-- O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita.
+- O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita. Para os 24 vereadores em exercício, partido, comissões e contatos vêm do Quem Resolve? (dados do portal oficial da Câmara, outubro de 2026).
+- Quem Resolve?: é uma iniciativa cívica independente (fonte secundária). Os dados vêm dos portais oficiais (Câmara de Palmas, ALETO, Câmara dos Deputados e TSE) e cada parlamentar tem o link do perfil oficial; quando divergir, vale a fonte oficial.
 - Emendas de deputados estaduais ainda não são coletadas (TransfereTO/SEPLAN não respondeu ao robô).
 - Salários: o site mostra o subsídio fixado em lei/decreto e, para a Câmara de Palmas, a folha real do portal
   oficial (NucleoGov): subsídio dos vereadores e equipe de cada gabinete. A folha do Estado bloqueia robô; a da

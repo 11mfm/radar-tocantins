@@ -36,6 +36,7 @@ SAPL_PALMAS = "https://sapl.palmas.to.leg.br/api"
 NEXLEGIS_PALMAS = "https://palmas.nexlegis.com.br/api"
 PORTAL_CAMARA = "https://acessoainformacao.palmas.to.leg.br"
 PORTAL_CAMARA_FOLHA = PORTAL_CAMARA + "/cidadao/transparencia/folhas"
+QUEMRESOLVE = "https://quemresolve.org"
 MESES = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
 
@@ -1246,13 +1247,242 @@ def escrever_salarios():
 
 
 # ---------------------------------------------------------------------------
+# 7. Quem Resolve? (fonte secundária: contatos, comissões e eleitos do TO)
+#    Iniciativa cívica independente. Os dados vêm dos portais oficiais (Câmara de
+#    Palmas, ALETO, Câmara dos Deputados e TSE) e o site aponta o perfil oficial
+#    de cada parlamentar. Quando divergir da fonte oficial, vale a fonte oficial.
+# ---------------------------------------------------------------------------
+
+def _qr_limpar(s):
+    s = re.sub(r"<!--.*?-->", "", s or "", flags=re.S)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = _html.unescape(s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _qr_fone(t):
+    t = re.sub(r"[^0-9()+\-\s]", "", t or "").strip()
+    return re.sub(r"\s+", " ", t)
+
+
+def _qr_comissoes_texto(com_txt):
+    com_txt = _qr_limpar(com_txt)
+    antes, depois = com_txt, ""
+    if "Integra:" in com_txt:
+        antes, depois = com_txt.split("Integra:", 1)
+    res = []
+    for m in re.finditer(r"Comissão\s+(?:de|da|do)\s+[^.]+?(?=\.|$)", antes):
+        c = m.group(0).strip()
+        if c and c not in res:
+            res.append(c)
+    for c in re.split(r",\s+(?=Comissão\s)", depois.strip().rstrip(".")):
+        c = c.strip().rstrip(".")
+        if c and c not in res:
+            res.append(c)
+    return res
+
+
+def _qr_parlamentares(s):
+    partes = re.split(r'<li id="parlamentar-', s)[1:]
+    out = []
+    for p in partes:
+        p = re.split(r"</ul></section>|<section", p)[0]
+        m = re.match(r"([a-z0-9-]+)", p)
+        if not m:
+            continue
+        mnome = re.search(r"<h3[^>]*>(.*?)</h3>", p, re.S)
+        nome = _qr_limpar(mnome.group(1)) if mnome else ""
+        if not nome:
+            continue
+        mpart = re.search(r'<div class="min-w-0">.*?<p class="text-xs text-slate-400">(.*?)</p>', p, re.S)
+        partido = _qr_limpar(mpart.group(1)) if mpart else ""
+        mfoto = re.search(r'<img src="([^"]+)"', p)
+        foto = _html.unescape(mfoto.group(1)) if mfoto else ""
+        mcom = re.search(r'<p class="mt-2 text-xs leading-relaxed text-slate-300">(.*?)</p>', p, re.S)
+        com_txt = _qr_limpar(mcom.group(1)) if mcom else ""
+        emails, telefones, whats, redes, perfil = [], [], "", [], ""
+        for ma in re.finditer(r'<a href="([^"]+)"[^>]*>(.*?)</a>', p, re.S):
+            href = _html.unescape(ma.group(1))
+            txt = _qr_limpar(ma.group(2))
+            if href.startswith("mailto:"):
+                e = href[7:].strip()
+                if e and e not in emails:
+                    emails.append(e)
+            elif href.startswith("tel:"):
+                f = _qr_fone(txt) or _qr_fone(href[4:].replace("%20", " "))
+                if f and f not in telefones:
+                    telefones.append(f)
+            elif "wa.me/" in href:
+                whats = href
+            elif "instagram.com/" in href:
+                usuario = href.split("instagram.com/")[1].split("?")[0].strip("/")
+                if usuario:
+                    redes.append({"tipo": "Instagram", "usuario": "@" + usuario,
+                                  "url": "https://www.instagram.com/" + usuario + "/"})
+            elif "Perfil no site oficial" in txt:
+                perfil = href
+        out.append({
+            "id": m.group(1), "nome": nome, "partido": partido, "foto": foto,
+            "comissoes": _qr_comissoes_texto(com_txt),
+            "comissoes_texto": com_txt,
+            "cargo_comissao": (re.search(r"(Presidente|Vice-presidente)\s+(?:da|do)\s+Comissão", com_txt).group(1)
+                               if re.search(r"(Presidente|Vice-presidente)\s+(?:da|do)\s+Comissão", com_txt) else ""),
+            "emails": emails, "telefones": telefones, "whatsapp": whats,
+            "redes": redes, "perfil_oficial": perfil,
+        })
+    return out
+
+
+def _qr_temas(s):
+    out = []
+    padrao = r'<li class="rounded-2xl border border-slate-800 px-4 py-3">(.*?)</li>(?=<li class="rounded-2xl border border-slate-800 px-4 py-3">|</ul>)'
+    for m in re.finditer(padrao, s, re.S):
+        b = m.group(1)
+        mt = re.search(r'<p class="text-sm font-semibold text-white"><span aria-hidden="true">([^<]*)</span>(.*?)</p>', b, re.S)
+        if not mt:
+            continue
+        coms = [_qr_limpar(x) for x in re.findall(r'<a href="#comissao-[^"]*"[^>]*>(.*?)</a>', b, re.S)]
+        pres = re.search(r"presidida por\s*<span><a [^>]*>(.*?)</a></span>", b, re.S)
+        out.append({
+            "tema": _qr_limpar(mt.group(2)),
+            "emoji": _html.unescape(mt.group(1)).strip(),
+            "comissoes": [c for c in coms if c],
+            "presidente": _qr_limpar(pres.group(1)) if pres else None,
+            "disputado": "Tema disputado" in b,
+        })
+    return out
+
+
+def _qr_eleitos(s):
+    txt = _qr_limpar(s)
+    out = {"renovacao": [], "governador": None, "vice": None, "senadores": [],
+           "deputados_estaduais": [], "deputados_federais": []}
+    for m in re.finditer(r"(\d+)\s*%\s*de renovação entre os\s*(\d+)\s*deputados (federais|estaduais)\s*\((\d+) reeleitos\)", txt):
+        out["renovacao"].append({"cargo": "deputados " + m.group(3), "total": int(m.group(2)),
+                                 "reeleitos": int(m.group(4)), "percentual_renovacao": int(m.group(1))})
+    mdata = re.search(r"dados de (\d{2}/\d{2}/\d{4})", txt)
+    out["atualizado"] = mdata.group(1) if mdata else ""
+
+    def itens_apos(pos):
+        fim = s.find("</section>", pos)
+        bloco = s[pos:fim if fim > 0 else len(s)]
+        itens = []
+        for mi in re.finditer(r'<li class="flex items-start[^"]*">(.*?)</li>', bloco, re.S):
+            b = mi.group(1)
+            mn = re.search(r'<p class="text-sm font-semibold text-white">(.*?)<span class="font-normal text-slate-400">\((.*?)\)</span></p>', b, re.S)
+            if not mn:
+                continue
+            mc = re.search(r'<a href="([^"]+)"[^>]*>Contato de hoje</a>', b)
+            contato = _html.unescape(mc.group(1)) if mc else ""
+            if contato.startswith("/"):
+                contato = QUEMRESOLVE + contato
+            ms = re.search(r'<span class="shrink-0 rounded-full[^"]*">(.*?)</span>', b, re.S)
+            mv = re.search(r'Vice:\s*([^<]+)', b)
+            itens.append({
+                "nome": _qr_limpar(mn.group(1)), "partido": _qr_limpar(mn.group(2)),
+                "situacao": _qr_limpar(ms.group(1)) if ms else "",
+                "contato_hoje": contato,
+                "vice": _qr_limpar(mv.group(1)) if mv else None,
+            })
+        return itens
+
+    for mh in re.finditer(r"<h2[^>]*>(.*?)</h2>", s, re.S):
+        titulo = _qr_limpar(mh.group(1))
+        if titulo == "Governador eleito do Tocantins" or titulo.startswith("Governador eleito"):
+            it = itens_apos(mh.end())
+            if it:
+                out["governador"] = it[0]
+                out["vice"] = it[0].get("vice")
+                it[0]["vice"] = None
+        elif "Senadores eleitos" in titulo:
+            out["senadores"] = itens_apos(mh.end())
+        elif "Deputados estaduais" in titulo and "eleitos" in titulo:
+            out["deputados_estaduais"] = itens_apos(mh.end())
+        elif "Deputados federais" in titulo and "eleitos" in titulo:
+            out["deputados_federais"] = itens_apos(mh.end())
+    return out
+
+
+def _qr_entenda(caminho):
+    url = QUEMRESOLVE + caminho
+    s = baixar(url, timeout=60).decode("utf-8", "ignore")
+    mt = re.search(r"<title>(.*?)</title>", s, re.S)
+    md = re.search(r'<meta name="description" content="([^"]*)"', s)
+    mh = re.search(r"<h1[^>]*>(.*?)</h1>", s, re.S)
+    fontes = []
+    i = s.find("Fontes oficiais")
+    if i >= 0:
+        fim = s.find("</section>", i)
+        bloco = s[i:fim if fim > 0 else len(s)]
+        ul = re.search(r"<ul[^>]*>(.*?)</ul>", bloco, re.S)
+        if ul:
+            for li in re.findall(r"<li>(.*?)</li>", ul.group(1), re.S):
+                ma = re.search(r'<a href="([^"]+)"[^>]*>(.*?)</a>', li, re.S)
+                if not ma:
+                    continue
+                resto = _qr_limpar(li[ma.end():]).lstrip("— ").strip()
+                fontes.append({"nome": _qr_limpar(ma.group(2)), "url": _html.unescape(ma.group(1)), "nota": resto})
+    return {
+        "url": url, "titulo": _qr_limpar(mh.group(1)) if mh else (_qr_limpar(mt.group(1)) if mt else ""),
+        "descricao": _html.unescape(md.group(1)) if md else "",
+        "fontes": fontes,
+    }
+
+
+def coletar_quemresolve():
+    log("Quem Resolve? (contatos, comissoes e eleitos do TO)")
+    res = {
+        "fonte": {
+            "nome": "Quem Resolve? — contatos, comissões e eleitos",
+            "url": QUEMRESOLVE + "/",
+            "nota": ("Iniciativa cívica independente e sem fins lucrativos. Os dados vêm dos portais oficiais "
+                     "(Câmara de Palmas, ALETO, Câmara dos Deputados e TSE). Cada parlamentar traz o link do perfil "
+                     "oficial quando o site o publica. Se algo divergir da fonte oficial, vale a fonte oficial."),
+        },
+        "gerado_em": datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds"),
+    }
+    for chave, caminho in (("vereadores_palmas", "/vereadores/palmas-to"),
+                           ("deputados_estaduais", "/deputados/to/estaduais"),
+                           ("deputados_federais", "/deputados/to/federais")):
+        url = QUEMRESOLVE + caminho
+        log("QR", caminho)
+        s = baixar(url, timeout=60).decode("utf-8", "ignore")
+        mt = re.search(r"<title>(.*?)</title>", s, re.S)
+        mcol = re.search(r"coletad[oa]s? em ([a-zç]+ de \d{4})", _qr_limpar(s))
+        res[chave] = {
+            "url": url,
+            "titulo": _qr_limpar(mt.group(1)) if mt else "",
+            "coletado": mcol.group(1) if mcol else "",
+            "temas": _qr_temas(s),
+            "parlamentares": _qr_parlamentares(s),
+        }
+        time.sleep(0.3)
+    url = QUEMRESOLVE + "/eleitos-2026/to"
+    log("QR", "/eleitos-2026/to")
+    s = baixar(url, timeout=60).decode("utf-8", "ignore")
+    mt = re.search(r"<title>(.*?)</title>", s, re.S)
+    el = _qr_eleitos(s)
+    el.update({"url": url, "titulo": _qr_limpar(mt.group(1)) if mt else ""})
+    res["eleitos_2026"] = el
+    res["entenda"] = []
+    for caminho in ("/entenda", "/entenda/vereador", "/entenda/deputados", "/entenda/maquina-publica", "/entenda/direitos"):
+        try:
+            res["entenda"].append(_qr_entenda(caminho))
+        except Exception as e:  # noqa: BLE001
+            log("aviso entenda", caminho, e)
+        time.sleep(0.2)
+    escrever("quemresolve.json", res)
+
+
+# ---------------------------------------------------------------------------
 def main():
     os.makedirs(SAIDA, exist_ok=True)
     agora = datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
     erros = []
     pedidos = [a for a in sys.argv[1:] if not a.startswith("-")]
     blocos = [("to", coletar_to), ("palmas", coletar_palmas), ("camara", coletar_camara),
-              ("camara_folha", coletar_camara_folha), ("aleto", coletar_aleto)]
+              ("camara_folha", coletar_camara_folha), ("aleto", coletar_aleto),
+              ("quemresolve", coletar_quemresolve)]
     if pedidos:
         blocos = [(n, f) for n, f in blocos if n in pedidos]
     for nome, fn in blocos:
@@ -1298,6 +1528,9 @@ def main():
             {"nome": "Site da Câmara Municipal de Palmas",
              "url": "https://palmas.to.leg.br/",
              "descricao": "Página oficial da Câmara: ficha de cada vereador, transparência, leis e notícias."},
+            {"nome": "Quem Resolve? — contatos, comissões e eleitos do Tocantins",
+             "url": QUEMRESOLVE + "/",
+             "descricao": "Iniciativa cívica independente que reúne dados dos portais oficiais: contatos, partido, comissões e temas dos 24 vereadores de Palmas, dos 24 deputados estaduais e dos 8 deputados federais do TO, eleitos de 2026 no TO e textos 'Entenda'. O robô lê as páginas públicas do Tocantins; quando divergir da fonte oficial, vale a fonte oficial."},
         ],
         "erros": erros,
     })

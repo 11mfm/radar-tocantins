@@ -167,6 +167,62 @@
     desenhar();
   }
 
+  // ------------------------------------------- Quem Resolve? (contatos e comissões)
+  function qrContato(p) {
+    var out = [];
+    (p.emails || []).forEach(function (e) { out.push('<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>'); });
+    (p.telefones || []).forEach(function (t) { out.push(esc(t)); });
+    if (p.whatsapp) out.push('<a href="' + esc(p.whatsapp) + '" target="_blank" rel="noopener">WhatsApp</a>');
+    (p.redes || []).forEach(function (r) { out.push('<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.tipo) + ' ' + esc(r.usuario) + '</a>'); });
+    return out.join('<br>') || '—';
+  }
+  function qrTemasHtml(temas, casa) {
+    if (!temas || !temas.length) return '';
+    return '<div class="panel"><h3>Quem cuida de cada tema na ' + esc(casa) + '</h3>' +
+      '<div class="tabela-wrap" style="max-height:none"><table><thead><tr><th>Tema</th><th>Comissão</th><th>Quem preside hoje</th></tr></thead><tbody>' +
+      temas.map(function (t) {
+        return '<tr><td>' + esc((t.emoji ? t.emoji + ' ' : '') + t.tema) + (t.disputado ? '<br><span class="pill">tema disputado</span>' : '') + '</td><td>' +
+          esc((t.comissoes || []).join('; ') || '—') + '</td><td>' + (t.presidente ? esc(t.presidente) : 'não informado') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="fonte">Fazer parte da comissão quer dizer decidir sobre o assunto; não significa apoiar a sua causa. Fonte: Quem Resolve?, a partir do portal oficial da casa.</p></div>';
+  }
+  function qrTabelaHtml(parls, url) {
+    if (!parls || !parls.length) return '';
+    return '<div class="tabela-wrap"><table><thead><tr><th>Parlamentar</th><th>Partido</th><th>Comissões</th><th>Contatos e redes</th><th>Fonte</th></tr></thead><tbody>' +
+      parls.map(function (p) {
+        var txtCom = (p.cargo_comissao ? p.cargo_comissao + ': ' : '') + ((p.comissoes || []).length ? p.comissoes.join('; ') : 'não informado');
+        return '<tr><td>' + esc(p.nome) + '</td><td>' + (p.partido ? '<span class="pill">' + esc(p.partido) + '</span>' : '—') + '</td>' +
+          '<td>' + esc(txtCom) + '</td><td>' + qrContato(p) + '</td>' +
+          '<td>' + (p.perfil_oficial ? '<a href="' + esc(p.perfil_oficial) + '" target="_blank" rel="noopener">perfil oficial</a>' : '<a href="' + esc(url) + '" target="_blank" rel="noopener">Quem Resolve?</a>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function qrEleitosHtml(e) {
+    if (!e) return '';
+    function lista(titulo, arr) {
+      if (!arr || !arr.length) return '';
+      return '<div class="panel"><h3>' + esc(titulo) + '</h3><div class="tabela-wrap" style="max-height:none"><table><thead><tr><th>Nome</th><th>Partido</th><th>Situação</th></tr></thead><tbody>' +
+        arr.map(function (x) {
+          return '<tr><td>' + esc(x.nome) + '</td><td>' + (x.partido ? '<span class="pill">' + esc(x.partido) + '</span>' : '—') + '</td><td>' + (x.situacao ? esc(x.situacao) : '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }
+    var h = '<section id="qr-eleitos"><span class="eye">Eleições de 2026 no Tocantins</span><h2>Governador, senadores e deputados eleitos em outubro de 2026</h2>' +
+      '<p class="sub">Quem venceu as eleições de 2026 no Tocantins, segundo o resultado oficial do Tribunal Superior Eleitoral (TSE) repassado pelo Quem Resolve?' + (e.atualizado ? ' (dados de ' + esc(e.atualizado) + ')' : '') + '. Quem foi eleito só toma posse em 2027; até lá, quem responde pelo cargo é quem está no mandato hoje.</p>';
+    if (e.renovacao && e.renovacao.length) {
+      h += '<div class="cards">' + e.renovacao.map(function (r) {
+        return card('Renovação — ' + esc(r.cargo), r.percentual_renovacao + '%', n(r.reeleitos) + ' reeleitos de ' + n(r.total), 'k-l');
+      }).join('') + '</div>';
+    }
+    if (e.governador) {
+      h += '<div class="panel"><h3>Governador eleito</h3><p><strong>' + esc(e.governador.nome) + '</strong> (' + esc(e.governador.partido) + ')' +
+        (e.vice ? ' — vice: ' + esc(e.vice) : '') + '</p></div>';
+    }
+    h += lista('Senadores eleitos', e.senadores) +
+      lista('Deputados estaduais eleitos', e.deputados_estaduais) +
+      lista('Deputados federais eleitos', e.deputados_federais) +
+      '<p class="fonte">Fonte: <a href="' + esc(e.url) + '" target="_blank" rel="noopener">Quem Resolve? — Eleitos no Tocantins em 2026</a>, com base no resultado oficial do TSE. Situação "Reeleito" = já está na casa hoje; "Novo" = não está em exercício hoje.</p></section>';
+    return h;
+  }
+
   // ------------------------------------------------------------------ menu
   var PAGINAS = [
     ['inicio', 'Início'],
@@ -204,9 +260,9 @@
     RESUMO = Promise.all([
       get('to_emendas.json'), get('to_despesas.json'), get('palmas_emendas.json'), get('palmas_despesas.json'),
       get('to_diarias.json'), get('palmas_diarias.json'), get('camara_proposicoes.json'), get('aleto.json'),
-      get('salarios.json'), get('to_licitacoes.json'), get('palmas_licitacoes.json')
+      get('salarios.json'), get('to_licitacoes.json'), get('palmas_licitacoes.json'), get('quemresolve.json').catch(function () { return null; })
     ]).then(function (r) {
-      return { te: r[0], td: r[1], pe: r[2], pd: r[3], tdia: r[4], pdia: r[5], cam: r[6], al: r[7], sal: r[8], tl: r[9], pl: r[10] };
+      return { te: r[0], td: r[1], pe: r[2], pd: r[3], tdia: r[4], pdia: r[5], cam: r[6], al: r[7], sal: r[8], tl: r[9], pl: r[10], qr: r[11] };
     });
     return RESUMO;
   }
@@ -255,6 +311,22 @@
         add('Salário e verba', x.cargo + ' — ' + x.nome,
           (x.subsidio != null ? 'Subsídio ' + brl(x.subsidio) + ' (' + x.base + '). ' : '') + x.gabinete, x.fonte, x.partido + ' ' + x.base);
       });
+      if (d.qr) {
+        [['Vereador(a) de Palmas', d.qr.vereadores_palmas], ['Deputado(a) estadual do TO', d.qr.deputados_estaduais], ['Deputado(a) federal do TO', d.qr.deputados_federais]].forEach(function (par) {
+          var sec = par[1] || {};
+          (sec.parlamentares || []).forEach(function (p) {
+            var cont = (p.emails || []).concat(p.telefones || []).join(', ');
+            add('Contatos e comissões', par[0] + ' — ' + p.nome + (p.partido ? ' (' + p.partido + ')' : ''),
+              (p.comissoes && p.comissoes.length ? (p.cargo_comissao ? p.cargo_comissao + ': ' : '') + p.comissoes.join('; ') + '. ' : '') +
+              (cont ? 'Contato: ' + cont + '. ' : '') + (p.perfil_oficial ? 'Perfil oficial no site da casa.' : ''),
+              p.perfil_oficial || sec.url, 'quem resolve contatos comissoes');
+          });
+        });
+        var e26 = d.qr.eleitos_2026 || {};
+        (e26.deputados_estaduais || []).concat(e26.deputados_federais || [], e26.senadores || []).forEach(function (x) {
+          add('Eleitos em 2026 no TO', x.nome + ' (' + x.partido + ')', 'Situação: ' + (x.situacao || 'eleito') + '.', x.contato_hoje || e26.url, 'eleito 2026 governador senador deputado');
+        });
+      }
       return idx;
     });
     return INDICE;
@@ -326,6 +398,20 @@
       return c.cargo + ' (' + c.nome + (c.partido ? ', ' + c.partido : '') + '): ' + (c.subsidio != null ? brl(c.subsidio) + ' por mes' : 'subsidio nao localizado') + '. ' + c.gabinete + ' Fonte: ' + c.fonte;
     }).join(' || '));
     l.push('LIMITES DO SITE: nao le PDFs completos nem processos; nao julga cumprimento de promessas; dados de 2026 sao parciais; dado ausente nao e falta.');
+    if (d.qr) {
+      var linhasQr = [];
+      [['Vereador(a) de Palmas', d.qr.vereadores_palmas], ['Deputado(a) estadual do TO', d.qr.deputados_estaduais], ['Deputado(a) federal do TO', d.qr.deputados_federais]].forEach(function (par) {
+        var sec = par[1] || {};
+        (sec.parlamentares || []).forEach(function (p) {
+          linhasQr.push(par[0] + ' ' + p.nome + (p.partido ? ' (' + p.partido + ')' : '') +
+            ((p.comissoes || []).length ? '; comissoes: ' + p.comissoes.join(', ') : '') +
+            ((p.emails || []).length ? '; email: ' + p.emails.join(', ') : '') +
+            ((p.telefones || []).length ? '; telefone: ' + p.telefones.join(', ') : '') +
+            (p.perfil_oficial ? '; perfil oficial: ' + p.perfil_oficial : ''));
+        });
+      });
+      l.push('CONTATOS E COMISSOES (Quem Resolve?, dados dos portais oficiais): ' + linhasQr.join(' || '));
+    }
     if (achados && achados.length) {
       l.push('TRECHOS RELACIONADOS A PERGUNTA:');
       achados.slice(0, 10).forEach(function (e) { l.push('- [' + e.k + '] ' + e.t + ' :: ' + (e.x || '').slice(0, 300) + (e.u ? ' :: ' + e.u : '')); });
@@ -432,8 +518,8 @@
   }
 
   function paginaCamara() {
-    return Promise.all([get('camara_proposicoes.json'), get('camara.json').catch(function () { return null; })]).then(function (r) {
-      var d = r[0], sap = r[1];
+    return Promise.all([get('camara_proposicoes.json'), get('camara.json').catch(function () { return null; }), get('quemresolve.json').catch(function () { return null; })]).then(function (r) {
+      var d = r[0], sap = r[1], qr = r[2];
       var m = d.totais;
       var h = '<section><span class="eye">Câmara Municipal de Palmas</span><h2>As proposições dos vereadores — 2025 e 2026</h2>' +
         '<p class="sub">Dados do sistema legislativo novo da Câmara (Nexlegis), atualizado pelo robô. Cada item tem o link da ficha oficial. Os anos de 2022–2024 estão no SAPL e aparecem no fim desta aba.</p>' +
@@ -457,6 +543,15 @@
         '</div><p id="pc-conta" class="sem"></p><div class="grid" id="grid-cam">' +
         (d.vereadores || []).map(function (v) { return pessoaCard(v); }).join('') + '</div>' +
         fonte('Fonte oficial: sistema legislativo da Câmara (Nexlegis) — fotos, e-mail, presenças e proposições.', 'https://palmas.nexlegis.com.br/vereadores') + '</section>';
+
+      if (qr && qr.vereadores_palmas) {
+        var vq = qr.vereadores_palmas;
+        h += '<section id="qr-camara"><span class="eye">Quem Resolve? — contatos, comissões e temas</span><h2>Comissões, contatos e redes dos vereadores de Palmas</h2>' +
+          '<p class="sub">O portal Quem Resolve? (iniciativa cívica independente) publica os ' + n(vq.parlamentares.length) + ' vereadores em exercício com partido, comissões, e-mail, telefone, WhatsApp, Instagram e o link do perfil oficial. A página diz que os dados foram coletados do portal da Câmara em ' + esc(vq.coletado || 'data não informada') + '. Se o portal oficial mudar antes, vale o portal oficial.</p>' +
+          qrTemasHtml(vq.temas, 'Câmara') +
+          '<div class="panel"><h3>Os ' + n(vq.parlamentares.length) + ' vereadores, em ordem alfabética</h3>' + qrTabelaHtml(vq.parlamentares, vq.url) + '</div>' +
+          fonte('Fonte: Quem Resolve? — Vereadores de Palmas (TO), a partir do portal oficial da Câmara.', vq.url) + '</section>';
+      }
 
       h += '<section><span class="eye">O que cada um propôs</span><h2>Todas as proposições de 2025 e 2026</h2>' +
         '<div class="filtros"><input type="search" id="f-cam" placeholder="Buscar por ementa, autor, tipo ou número" aria-label="Buscar proposições">' +
@@ -489,7 +584,8 @@
   }
 
   function paginaAleto() {
-    return get('aleto.json').then(function (d) {
+    return Promise.all([get('aleto.json'), get('quemresolve.json').catch(function () { return null; })]).then(function (r) {
+      var d = r[0], qr = r[1];
       var m = d.totais;
       var h = '<section><span class="eye">Assembleia Legislativa do TO</span><h2>Os deputados estaduais e o que eles propõem — 2025 e 2026</h2>' +
         '<p class="sub">Dados do SAPL da Assembleia (ALETO) e da página oficial de deputados. Nomes, partidos, fotos e contatos são os publicados pela própria Assembleia. A coleta é feita pelo robô.</p>' +
@@ -516,6 +612,25 @@
         '</div><p id="al-conta" class="sem"></p><div class="grid" id="grid-aleto">' +
         d.deputados.map(function (p) { return pessoaCard(p); }).join('') + '</div>' +
         fonte('Fonte oficial: ALETO — página de deputados e SAPL.', 'https://al.to.leg.br/perfil') + '</section>';
+
+      if (qr) {
+        var eq = qr.deputados_estaduais, fq = qr.deputados_federais;
+        if (eq) {
+          h += '<section id="qr-aleto"><span class="eye">Quem Resolve? — contatos, comissões e temas</span><h2>Comissões, contatos e redes dos deputados estaduais</h2>' +
+            '<p class="sub">Dados publicados pelo portal Quem Resolve? (iniciativa cívica independente), coletados do portal oficial da Assembleia em ' + esc(eq.coletado || 'data não informada') + ': partido, comissões, e-mail, telefone, Instagram e o link do perfil oficial.</p>' +
+            qrTemasHtml(eq.temas, 'Assembleia') +
+            '<div class="panel"><h3>Os ' + n(eq.parlamentares.length) + ' deputados estaduais, em ordem alfabética</h3>' + qrTabelaHtml(eq.parlamentares, eq.url) + '</div>' +
+            fonte('Fonte: Quem Resolve? — Deputados estaduais do Tocantins (TO).', eq.url) + '</section>';
+        }
+        if (fq) {
+          h += '<section id="qr-federais"><span class="eye">Quem Resolve? — Câmara dos Deputados</span><h2>Os deputados federais do Tocantins</h2>' +
+            '<p class="sub">Os ' + n(fq.parlamentares.length) + ' deputados federais em exercício eleitos pelo Tocantins, com partido, comissões, e-mail e telefone publicados pela Câmara dos Deputados (coleta do Quem Resolve? em ' + esc(fq.coletado || 'data não informada') + ').</p>' +
+            qrTemasHtml(fq.temas, 'Câmara dos Deputados') +
+            '<div class="panel"><h3>Os ' + n(fq.parlamentares.length) + ' deputados federais, em ordem alfabética</h3>' + qrTabelaHtml(fq.parlamentares, fq.url) + '</div>' +
+            fonte('Fonte: Quem Resolve? — Deputados federais do Tocantins (TO).', fq.url) + '</section>';
+        }
+        if (qr.eleitos_2026) h += qrEleitosHtml(qr.eleitos_2026);
+      }
 
       h += '<section><span class="eye">O que cada um propôs</span><h2>Todas as proposições de 2025 e 2026</h2>' +
         '<div class="filtros"><input type="search" id="f-al" placeholder="Buscar por ementa, autor, tipo ou número" aria-label="Buscar proposições">' +
@@ -1063,6 +1178,7 @@
         '<li><strong>Câmara de Palmas (2022–2024)</strong>: SAPL (sapl.palmas.to.leg.br), API pública.</li>' +
         '<li><strong>Folha de pagamento da Câmara de Palmas</strong>: portal oficial da Câmara (acessoainformacao.palmas.to.leg.br, sistema NucleoGov), API pública: subsídio dos vereadores, servidores e equipe de cada gabinete, mês a mês.</li>' +
         '<li><strong>Assembleia Legislativa do TO</strong>: página oficial de deputados (al.to.leg.br/perfil) e SAPL da ALETO (sapl.al.to.leg.br), API pública.</li>' +
+        '<li><strong>Quem Resolve? (contatos, comissões e eleitos)</strong>: iniciativa cívica independente que reúne dados dos portais oficiais. O robô lê as páginas públicas do Tocantins: os 24 vereadores de Palmas, os 24 deputados estaduais, os 8 deputados federais, os eleitos de 2026 e os textos "Entenda". Cada parlamentar traz o link do perfil oficial; quando o Quem Resolve? divergir da fonte oficial, vale a fonte oficial.</li>' +
         '<li><strong>Salários e verbas</strong>: leis, decretos e o Manual do Parlamentar, com o link de cada norma. O site não coletou a folha nominal.</li></ul></div>' +
         '<div class="panel"><h3>O que é soma feita por este site</h3>' +
         '<p>Somas e agrupamentos (por órgão, por área, por autor, por mês, por grupo) são contas feitas por este site a partir das listas oficiais. ' +
@@ -1076,7 +1192,7 @@
         '<li>Os dados de 2026 são parciais: dependem do que cada portal já publicou na data da coleta.</li>' +
         '<li>O Contas à Vista entrega até 200 mil lançamentos por consulta. Para 2026, o site baixa o ano em quatro partes (um trimestre por vez).</li>' +
         '<li>O SAPL da Câmara de Palmas tem proposições até 2024; as de 2025–2026 estão no Nexlegis.</li>' +
-        '<li>O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita e avisa quando não cita. O site da Câmara (palmas.to.leg.br) também não mostra o partido nas páginas dos vereadores, e a filiação do SAPL está desatualizada.</li>' +
+        '<li>O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita e avisa quando não cita. Para os 24 vereadores em exercício, o partido e as comissões aparecem no painel do Quem Resolve? (dados do portal oficial da Câmara, coletados em outubro de 2026). O site da Câmara (palmas.to.leg.br) também não mostra o partido nas páginas dos vereadores, e a filiação do SAPL está desatualizada.</li>' +
         '<li>Emendas de deputados estaduais (emendas estaduais) ainda não são coletadas: o sistema TransfereTO/SEPLAN não respondeu ao robô.</li>' +
         '<li>Salários: o site mostra o subsídio fixado em lei/decreto e, para a Câmara de Palmas, a folha real publicada no portal (aba Salários). A folha do Estado bloqueia acesso automatizado; a da ALETO exige captcha; a da Prefeitura de Palmas (portaldatransparencia.palmas.to.gov.br/folhapagamento) não respondeu ao robô.</li>' +
         '<li>Verba indenizatória dos deputados estaduais está publicada só em PDF no site da ALETO; o site não lê esses PDFs.</li>' +
