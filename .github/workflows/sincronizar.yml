@@ -12,32 +12,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Baixar, diagnosticar e aplicar
+      - name: Baixar pacote temporario
         run: |
-          set +e
-          {
-            echo "data: $(date -u)"
-            curl -sSL --retry 2 -m 90 -D /tmp/h.txt "https://tmpfiles.org/dl/1798117821.89eafaf172d50805/wpA3mR4uif2l/e2.tar.gz" -o /tmp/e.tar.gz
-            echo "curl_exit=$?"
-            cat /tmp/h.txt
-            ls -l /tmp/e.tar.gz
-            file /tmp/e.tar.gz
-            sha256sum /tmp/e.tar.gz
-          } > /tmp/diag.txt 2>&1
-          if file /tmp/e.tar.gz | grep -q gzip; then
-            tar -xzf /tmp/e.tar.gz -C .
-            sha256sum site/app.js coleta/coletar.py .github/workflows/atualizar.yml README.md
-            git rm -q .github/workflows/sincronizar.yml
-            git rm -q .github/workflows/sonda.yml .github/sonda.json
-            MSG="Folha da Camara de Palmas, forum online e fontes novas; remove sonda"
-          else
-            cp /tmp/diag.txt .github/sync_log.txt
-            git rm -q .github/workflows/sonda.yml .github/sonda.json || true
-            MSG="chore: diagnostico da sincronizacao"
-          fi
+          curl -fsSL --retry 3 -m 120 "https://filebin.net/radar-tocantins-20261224/e2.tar.gz" -o /tmp/entrega.tar.gz
+          ls -l /tmp/entrega.tar.gz
+          file /tmp/entrega.tar.gz
+          sha256sum /tmp/entrega.tar.gz
+      - name: Extrair arquivos e publicar no main
+        run: |
+          tar -xzf /tmp/entrega.tar.gz -C .
+          sha256sum site/app.js coleta/coletar.py .github/workflows/atualizar.yml README.md
+          git rm -q .github/workflows/sincronizar.yml
+          git rm -q .github/workflows/sonda.yml .github/workflows/sonda2.yml .github/sonda.json .github/diag.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "$MSG"
-          git pull --rebase --autostash origin main || true
+          git commit -m "Folha da Camara de Palmas, forum online e fontes novas; remove sondas"
           git push origin HEAD:main
