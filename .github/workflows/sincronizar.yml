@@ -1,0 +1,28 @@
+name: Sincronizar arquivos (temporario)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar pacote
+        run: |
+          curl -sSL -H "Accept: application/octet-stream" "https://filebin.net/radar-tocantins-20261224/radar-qr-20261224.tar.gz" -o /tmp/pacote.tar.gz
+          sha256sum /tmp/pacote.tar.gz
+          echo "052ac4785046ec51ef4f719208594919b9ce15e26626fbc3f6c5861ef6690ead  /tmp/pacote.tar.gz" | sha256sum -c -
+          tar xzf /tmp/pacote.tar.gz -C .
+      - name: Remover workflow temporario e enviar
+        run: |
+          git rm -f .github/workflows/sincronizar.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/app.js site/index.html README.md coleta/coletar.py
+          git commit -m "feat: coleta Quem Resolve (contatos, comissoes e eleitos) e paineis no site"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME:-main}"
