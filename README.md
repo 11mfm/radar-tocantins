@@ -1,62 +1,100 @@
-# Radar TO — o que o governo do Tocantins e a Prefeitura de Palmas fazem
+# Radar Tocantins — o que o governo do TO, a Assembleia, a Prefeitura e a Câmara de Palmas fazem
 
-Site cidadão que mostra, só com dados oficiais, o que o Governo do Tocantins e a Prefeitura de Palmas
-gastam, recebem e contratam, e o que a Câmara de Palmas propõe. Feito no espírito do guia
-"Como criar o Radar da sua cidade".
+Site cidadão que mostra, só com dados oficiais, o que o Governo do Tocantins, a Assembleia Legislativa (ALETO),
+a Prefeitura de Palmas e a Câmara Municipal de Palmas gastam, recebem, contratam e propõem. Feito no espírito do
+guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados no Radar PTlândia.
 
 ## O que o site mostra
 
 | Aba | Conteúdo | Fonte |
 |---|---|---|
-| Emendas para o Tocantins | Emendas parlamentares federais destinadas ao TO (autor, área, tipo, valores, 2014–2026) | Portal da Transparência Federal, via Contas à Vista TO |
-| Emendas para Palmas | Emendas recebidas pela Prefeitura (federal, estadual e municipal) | Portal da Transparência da Prefeitura de Palmas |
-| Governo do Tocantins | Despesas 2026 por órgão/área/fornecedor, diárias, licitações | Portal da Transparência do TO, PNCP |
+| Início | Busca em todos os dados, divisão das proposições por grupo, visão geral | Todos os JSON do site |
+| Câmara de Palmas | Proposições de 2025–2026, vereadores (foto, partido quando a biografia cita, e-mail), ranking e lista filtrável; SAPL 2022–2024 | Nexlegis (API pública) e SAPL |
+| Assembleia do TO | 24 deputados estaduais (nome, partido, foto, contato) e proposições de 2025–2026 | ALETO (página de deputados) e SAPL da ALETO |
+| Emendas para o TO | Emendas parlamentares federais destinadas ao TO (autor, área, tipo, valores) | Portal da Transparência Federal, via Contas à Vista TO |
+| Emendas para Palmas | Emendas recebidas pela Prefeitura (federal, estadual e municipal) | Portal da Transparência da Prefeitura |
+| Governo do TO | Despesas 2026 por órgão/área/fornecedor, diárias, licitações | Portal da Transparência do TO, PNCP |
 | Prefeitura de Palmas | Despesas (movimentos), diárias, licitações | Portal da Transparência da Prefeitura |
-| Câmara de Palmas | Vereadores e proposições (2022–2024), agrupadas por tipo | SAPL da Câmara Municipal |
+| Promessas e mural | O que cada vereador/deputado propôs e a situação oficial; mural salvo no navegador do visitante | Nexlegis, SAPL ALETO |
+| Salários e verbas | Subsídio de governador, vice, deputados, prefeito, vice e vereadores; verba de gabinete; partido de cada um | Leis, decretos e Manual do Parlamentar |
+| Pergunte | Busca local em todos os dados + resposta opcional com IA (chave do Google Gemini do próprio visitante) | Todos os JSON do site |
+| Fontes e método | Fontes, limites, regra da agenda e canal de correção | — |
 
-Cada número tem link para a fonte oficial. Somas e agrupamentos feitos pelo site são identificados
-como cálculo próprio. O site não dá nota nem opinião.
+Cada número tem link para a fonte oficial. Somas e agrupamentos feitos pelo site são identificados como cálculo
+próprio. O site não dá nota nem opinião.
+
+## Agenda do robô
+
+- O GitHub Actions dispara o fluxo **a cada hora** (`cron: '17 * * * *'`).
+- `coleta/agenda.py` decide se é hora de coletar: sorteia **1 ou 2 horários por dia**, com **mínimo de 4 horas**
+  entre uma coleta e a seguinte. O estado fica em `.github/agenda.json`, versionado no repositório.
+- Se a coleta falhar, o robô agenda nova tentativa para **3 a 5 horas** depois.
+- Execução manual (`workflow_dispatch`) roda na hora e não mexe no sorteio.
+- Se a coleta falhar ou faltar arquivo, o site **não publica** e fica com a última versão boa.
+
+Testar a agenda localmente:
+
+```bash
+RADAR_AGENDA_ARQUIVO=/tmp/agenda.json python3 coleta/agenda.py decidir --agora 2026-12-24T08:20
+RADAR_AGENDA_ARQUIVO=/tmp/agenda.json python3 coleta/agenda.py concluir falha --agora 2026-12-24T08:40
+```
 
 ## Arquivos
 
 - `coleta/coletar.py` — coletor em Python, sem dependências externas. Grava `site/dados/*.json`.
+- `coleta/agenda.py` — sorteio de horários, intervalo mínimo e nova tentativa após falha.
 - `site/` — site estático (HTML + CSS + JS puro), sem build. Lê os JSON de `site/dados/`.
-- `.github/workflows/atualizar.yml` — robô diário: coleta, confere os arquivos e publica no GitHub Pages.
-  Se a coleta falhar, não publica e o site fica com a última versão boa.
+- `.github/workflows/atualizar.yml` — robô: decide se coleta, coleta, confere os arquivos, publica no GitHub Pages
+  e registra o resultado na agenda.
 
 ## Rodar localmente
 
 ```bash
 python3 coleta/coletar.py              # coleta tudo (leva alguns minutos)
-python3 coleta/coletar.py palmas       # coleta só um bloco: to | palmas | camara
+python3 coleta/coletar.py al to palmas camara   # coleta só alguns blocos
 python3 -m http.server 3000 --directory site
 # abra http://localhost:3000
 ```
+
+Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + Nexlegis), `aleto` (Assembleia).
+`salarios.json` é regravado em toda execução.
 
 ## Publicar no GitHub Pages
 
 1. Crie um repositório público e envie estes arquivos.
 2. Settings → Pages → Source: **GitHub Actions**.
-3. Em Actions, rode "Atualizar e publicar o Radar TO" uma vez (`Run workflow`) ou aguarde o horário diário.
+3. Em Actions, rode "Atualizar e publicar o Radar TO" uma vez (`Run workflow`) ou aguarde o sorteio da agenda.
 4. Opcional: Settings → Pages → Custom domain para usar um domínio próprio.
+
+## Aba Pergunte (IA opcional)
+
+- Sem chave, a aba faz uma busca local determinística em todos os JSON e mostra trechos e links.
+- Com uma chave da API Google Gemini colada pelo visitante, o navegador envia a pergunta e os trechos
+  relacionados direto ao Google e mostra a resposta. A chave fica somente no `localStorage` do navegador.
+- Nenhuma chave de IA fica no repositório ou no site.
 
 ## Limites conhecidos
 
-- O Portal da Transparência do TO (`transparencia.to.gov.br`) e o site do governo bloqueiam
-  acesso automatizado de fora do Brasil. Por isso os dados estaduais são lidos pelo espelho
-  público Contas à Vista TO, que mantém o link da fonte oficial em cada linha.
-- O portal da Prefeitura de Palmas entrega as despesas pelos movimentos publicados no período
-  vigente (na coleta de 23/12/2026: 01/12 a 21/12/2026).
-- O SAPL da Câmara de Palmas tem proposições até 2024. O site avisa isso.
+- O Portal da Transparência do TO e o site do governo bloqueiam acesso automatizado de fora do Brasil. Por isso
+  os dados estaduais são lidos pelo espelho público Contas à Vista TO, que mantém o link da fonte oficial em cada linha.
+- O portal da Prefeitura de Palmas entrega as despesas pelos movimentos publicados no período vigente
+  (na coleta de 23/12/2026: 01/12 a 21/12/2026).
+- O SAPL da Câmara de Palmas tem proposições até 2024; 2025–2026 vêm do Nexlegis.
+- O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita.
+- Emendas de deputados estaduais ainda não são coletadas (TransfereTO/SEPLAN não respondeu ao robô).
+- Salários: o site mostra o subsídio fixado em lei/decreto, não a folha real. O subsídio dos vereadores de Palmas
+  não foi localizado na legislação municipal.
+- Verba indenizatória da ALETO e Codap dos vereadores estão em PDF ou não foram coletadas.
+- O mural de promessas fica salvo só no navegador de quem escreve.
 - Valor previsto não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.
 - Dado ausente não é falta: se o portal não registrou, o site não acusa.
 - O Contas à Vista limita cada consulta a 200 mil linhas; o coletor baixa 2026 em quatro trimestres.
 
 ## Correção de erros
 
-O link "Abra uma correção" do rodapé aponta para as issues do repositório. No GitHub Actions ele
-é preenchido automaticamente (`RADAR_REPO`). Para uso local, rode com
-`RADAR_REPO=https://github.com/SEU_USUARIO/SEU_REPO python3 coleta/coletar.py` ou edite o campo
-`repo` em `site/dados/meta.json`.
+O link "Abra uma correção" do rodapé aponta para as issues do repositório. No GitHub Actions ele é preenchido
+automaticamente (`RADAR_REPO`). Para uso local, rode com
+`RADAR_REPO=https://github.com/SEU_USUARIO/SEU_REPO python3 coleta/coletar.py` ou edite o campo `repo` em
+`site/dados/meta.json`.
 
 Encontrou um número errado? Abra uma issue no repositório com o link da fonte e o número correto.

@@ -10,11 +10,14 @@ Fontes:
 Uso: python3 coleta/coletar.py
 """
 import csv
+import html as _html
 import io
 import json
 import os
+import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
@@ -30,6 +33,7 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chr
 CONTASAVISTA = "https://contasavista.com.br/api/exportar/8/"
 PORTAL_PALMAS = "https://acessoainformacao.palmas.to.gov.br"
 SAPL_PALMAS = "https://sapl.palmas.to.leg.br/api"
+NEXLEGIS_PALMAS = "https://palmas.nexlegis.com.br/api"
 
 
 def log(*a):
@@ -666,18 +670,428 @@ def coletar_camara():
             "data": m["data"], "ementa": m["ementa"][:400],
             "autores": [nomes.get(mapa_autor_parl.get(a), "") for a in m["autores"] if mapa_autor_parl.get(a)],
             "link": m["link"],
-        } for m in materias_2024],
+                } for m in materias_2024],
+    })
+
+    coletar_camara_nexlegis()
+
+
+def grupo_materia(tipo):
+    t = (tipo or "").strip()
+    if t.lower() in ("req", "reque", "requie", "requerimento"):
+        return "Requerimento (pedido ou cobrança)"
+    if t in ("Projeto de Lei", "Projeto de Lei Ordinária", "Projeto de Lei Complementar",
+            "Projeto de Lei do Executivo", "Projeto de Lei do Legislativo",
+            "Projeto de Lei de autoria da Mesa Diretora", "Projeto de Lei de Diretrizes Orçamentárias",
+            "Projeto de Lei do Plano Plurianual", "Projeto de Lei Orçamentária Anual",
+            "Projeto de Decreto Legislativo", "Projeto de Resolução",
+            "Projeto de Resolução de autoria da Mesa Diretora",
+            "Proposta de Emenda à Lei Orgânica", "Projeto de Emenda à Lei Orgânica",
+            "Medida Provisória", "proje de lei"):
+        return "Proposta de lei"
+    if t in ("Voto de Congratulações", "Voto de Pesar", "Moção", "Moções de Outras Edilidades"):
+        return "Homenagem"
+    if t == "Indicação":
+        return "Indicação (pedido de melhoria)"
+    if t.startswith("Veto"):
+        return "Veto"
+    return "Outros"
+
+
+def nexlegis(caminho, **params):
+    url = f"{NEXLEGIS_PALMAS}/{caminho}?{urllib.parse.urlencode(params)}"
+    return baixar_json(url, timeout=90)
+
+
+def coletar_camara_nexlegis():
+    """Proposições de 2025 e 2026 no sistema legislativo novo da Câmara (Nexlegis)."""
+    log("Camara Nexlegis 2025-2026")
+    tipos_ignorar = {"Ata", "Ofício", "Ofício de Comissão", "Ofício do Executivo", "Ofício Resposta",
+                     "Despacho", "Despacho de Comissão", "Parecer", "Pareceres de Comissão",
+                     "Memorando", "Portaria", "Protocolo", "Protocolo Externo", "Documentos Diversos"}
+    itens = []
+    for ano in (2026, 2025):
+        pg = 1
+        total = None
+        while True:
+            d = None
+            for tentativa in range(4):
+                try:
+                    d = nexlegis("materias", layout="cidadao", per_page=100, page=pg, ano=ano)
+                    break
+                except Exception as e:  # noqa: BLE001
+                    log("aviso nexlegis", ano, pg, tentativa + 1, e)
+                    time.sleep(4 + 4 * tentativa)
+            if d is None:
+                raise RuntimeError(f"nexlegis: falha ao baixar ano {ano} pagina {pg}")
+            total = d.get("total") or 0
+            lote = d.get("data") or []
+            for m in lote:
+                tipo = ((m.get("tipo") or {}).get("descricao") or "Sem tipo").strip()
+                if tipo in tipos_ignorar:
+                    continue
+                if tipo == "reque":
+                    tipo = "Requerimento"
+                elif tipo == "proje de lei":
+                    tipo = "Projeto de Lei"
+                vereadores = []
+                for v in (m.get("vereadores") or []):
+                    vv = v.get("vereador") or {}
+                    nome = (vv.get("nome_exibicao") or vv.get("nome_politico") or vv.get("nome") or "").strip()
+                    if nome:
+                        vereadores.append(nome)
+                itens.append({
+                    "id": m.get("id"), "ano": m.get("ano") or ano,
+                    "numero": str(m.get("numero") or ""), "tipo": tipo,
+                    "grupo": grupo_materia(tipo),
+                    "data": m.get("data_publicacao") or "",
+                    "ultima_movimentacao": m.get("ultima_movimentacao") or "",
+                    "situacao": (m.get("situacao") or "").strip(),
+                    "ementa": (m.get("ementa") or "").strip()[:500],
+                    "autores": vereadores,
+                    "link": f"https://palmas.nexlegis.com.br/materias/{m.get('id')}",
+                })
+            log("nexlegis", ano, pg, len(itens))
+            if not lote or pg >= (d.get("last_page") or 1):
+                break
+            pg += 1
+            time.sleep(0.12)
+    # remove ids repetidos (se a paginacao mudar durante a coleta)
+    vistos = set()
+    unicos = []
+    for x in itens:
+        if x["id"] in vistos:
+            continue
+        vistos.add(x["id"])
+        unicos.append(x)
+    itens = unicos
+    itens.sort(key=lambda x: (x["data"] or "", x["id"] or 0), reverse=True)
+
+    por_ano = Counter()
+    por_grupo = Counter()
+    por_tipo = Counter()
+    por_situacao = Counter()
+    por_autor = defaultdict(lambda: {"total": 0, "grupos": Counter(), "anos": Counter()})
+    for x in itens:
+        por_ano[str(x["ano"])] += 1
+        por_grupo[x["grupo"]] += 1
+        por_tipo[x["tipo"]] += 1
+        por_situacao[x["situacao"] or "Sem informação"] += 1
+        for nome in x["autores"]:
+            a = por_autor[nome]
+            a["total"] += 1
+            a["grupos"][x["grupo"]] += 1
+            a["anos"][str(x["ano"])] += 1
+    ranking = [{
+        "parlamentar": k, "total": v["total"],
+        "por_grupo": dict(v["grupos"]),
+        "por_ano": dict(v["anos"]),
+    } for k, v in sorted(por_autor.items(), key=lambda kv: (-kv[1]["total"], kv[0]))]
+    datas = [x["data"] for x in itens if x["data"]]
+    saida = {
+        "fonte": {"nome": "Sistema Legislativo (Nexlegis) – Câmara Municipal de Palmas",
+                  "url": "https://palmas.nexlegis.com.br/materias"},
+        "totais": {
+            "qtd": len(itens),
+            "anos": [2026, 2025],
+            "por_ano": [{"ano": a, "qtd": q} for a, q in sorted(por_ano.items(), reverse=True)],
+            "periodo": [min(datas, default=""), max(datas, default="")],
+        },
+        "por_grupo": [{"grupo": g, "qtd": q} for g, q in por_grupo.most_common()],
+        "por_tipo": [{"tipo": t, "qtd": q} for t, q in por_tipo.most_common()],
+        "por_situacao": [{"situacao": s, "qtd": q} for s, q in por_situacao.most_common(20)],
+        "por_autor": ranking,
+        "itens": itens,
+    }
+    saida = enriquecer_vereadores(saida)
+    escrever("camara_proposicoes.json", saida)
+
+
+PARTIDOS_BR = {
+    "AGIR", "AVANTE", "CIDADANIA", "DC", "DEM", "MDB", "NOVO", "PATRIOTA", "PCDOB", "PCO", "PDT",
+    "PL", "PMB", "PMN", "PODEMOS", "PODE", "PP", "PPS", "PRD", "PRTB", "PSB", "PSC", "PSD", "PSDB",
+    "PSL", "PSOL", "PSTU", "PT", "PTB", "PTC", "PV", "REDE", "REPUBLICANOS", "SOLIDARIEDADE",
+    "SD", "UNIÃO", "UNIAO", "UB",
+}
+
+
+def norm_chave(s):
+    """Normaliza nomes para comparar (sem acento, sem pontuação, maiúsculo)."""
+    s = _html.unescape(re.sub(r"<[^>]+>", " ", s or ""))
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9 ]", " ", s.upper())).strip()
+
+
+def partido_da_biografia(texto):
+    """Extrai a sigla do partido quando a biografia oficial cita, por exemplo, 'Nome (PSDB)'."""
+    t = _html.unescape(re.sub(r"<[^>]+>", " ", texto or ""))
+    for m in re.finditer(r"\(([A-Za-zÀ-ÿ]{2,12})\)", t):
+        sig = m.group(1).strip()
+        if sig.upper() in PARTIDOS_BR:
+            return sig.upper() if sig.isupper() else sig
+    return ""
+
+
+def enriquecer_vereadores(saida):
+    """Acrescenta foto, e-mail, presenças e partido (quando a biografia oficial cita) dos vereadores autores."""
+    log("Camara vereadores (fotos, e-mail, partido)")
+    try:
+        lista = []
+        pg = 1
+        while True:
+            d = nexlegis("vereadores", show_all="true", per_page=100, page=pg)
+            lista.extend(d.get("data") or [])
+            if pg >= (d.get("last_page") or 1):
+                break
+            pg += 1
+        por_nome = {}
+        for v in lista:
+            for k in (v.get("nome_exibicao"), v.get("nome_politico"), v.get("nome")):
+                if k:
+                    por_nome[k.strip().upper()] = v
+        ranking = {x["parlamentar"]: x for x in saida.get("por_autor", [])}
+        vereadores = []
+        for nome in ranking:
+            v = por_nome.get(nome.strip().upper())
+            if not v:
+                continue
+            det = {}
+            try:
+                det = nexlegis(f"vereadores/{v['id']}")
+            except Exception as e:  # noqa: BLE001
+                log("aviso vereador", v.get("id"), e)
+            r = ranking.get(nome, {})
+            vereadores.append({
+                "id": v.get("id"), "nome": v.get("nome_exibicao") or nome,
+                "nome_completo": v.get("nome") or "",
+                "partido": partido_da_biografia(v.get("biografia") or det.get("biografia") or ""),
+                "foto": det.get("avatar") or (det.get("foto") or {}).get("url") or "",
+                "email": det.get("email_publico") or v.get("email_publico") or "",
+                "presencas": det.get("presencas") or [],
+                "total": r.get("total", 0), "por_grupo": r.get("por_grupo", {}),
+                "por_ano": r.get("por_ano", {}),
+                "link": f"https://palmas.nexlegis.com.br/vereadores/{v.get('id')}",
+            })
+            time.sleep(0.1)
+        vereadores.sort(key=lambda x: (-x["total"], x["nome"]))
+        saida["vereadores"] = vereadores
+        saida["aviso_partido"] = ("O sistema da Câmara (Nexlegis) não informa o partido no cadastro. "
+                                  "Quando a biografia oficial cita a sigla, o site mostra; quando não cita, fica em branco.")
+        log("vereadores enriquecidos:", len(vereadores))
+    except Exception as e:  # noqa: BLE001
+        log("aviso: não foi possível enriquecer vereadores", e)
+    return saida
+
+
+# ---------------------------------------------------------------------------
+# 4. Assembleia Legislativa do Tocantins (ALETO): SAPL + página de deputados
+# ---------------------------------------------------------------------------
+
+SAPL_ALETO = "https://sapl.al.to.leg.br/api"
+ALETO_PERFIL = "https://al.to.leg.br/perfil"
+
+
+def sapl_aleto(caminho, **params):
+    params.setdefault("format", "json")
+    url = f"{SAPL_ALETO}{caminho}?{urllib.parse.urlencode(params)}"
+    return baixar_json(url, timeout=90)
+
+
+def sapl_aleto_todos(caminho, page_size=100, **params):
+    out, page = [], 1
+    while True:
+        d = sapl_aleto(caminho, page_size=page_size, page=page, **params)
+        out.extend(d.get("results", []))
+        pag = d.get("pagination", {})
+        if not pag.get("next_page"):
+            break
+        page = pag["next_page"]
+    return out
+
+
+def grupo_materia_aleto(tipo):
+    t = (tipo or "").strip()
+    if (t.startswith("Projeto de Lei") or t.startswith("Proposta de Emenda")
+            or t in ("Projeto de Decreto Legislativo", "Projeto de Resolução", "Medida Provisória",
+                     "Anteprojeto de Lei do TCE", "Emenda Modificativa")):
+        return "Proposta de lei"
+    if t.startswith("Requerimento"):
+        return "Requerimento (pedido ou cobrança)"
+    if t in ("Votos de Aplausos", "Moção"):
+        return "Homenagem"
+    return "Outros"
+
+
+def coletar_aleto():
+    """Deputados estaduais (nome, partido, foto) e proposições de 2025 e 2026 no SAPL da ALETO."""
+    log("ALETO deputados (página oficial)")
+    deputados = []
+    try:
+        h = baixar(ALETO_PERFIL, timeout=90).decode("utf-8", "ignore")
+        for b in h.split('class="quadro-deputado-container"')[1:]:
+            def _txt(pat, _b=b):
+                m = re.search(pat, _b, re.S)
+                return _html.unescape(re.sub(r"<[^>]+>", "", m.group(1)).strip()) if m else ""
+            nome = _txt(r"<h3>(.*?)</h3>")
+            if not nome:
+                continue
+            m = re.search(r'<img src="([^"]+)"', b)
+            foto = m.group(1) if m else ""
+            m = re.search(r'href="(/perfil/parlamentar/[^"]+)"', b)
+            h6 = [_html.unescape(re.sub(r"<[^>]+>", "", x).strip()) for x in re.findall(r"<h6>(.*?)</h6>", b, re.S)]
+            deputados.append({
+                "nome": nome, "partido": _txt(r"<h5>(.*?)</h5>"), "foto": foto,
+                "telefone": h6[0] if len(h6) > 0 else "",
+                "email": h6[1] if len(h6) > 1 else "",
+                "link": "https://al.to.leg.br" + m.group(1) if m else ALETO_PERFIL,
+            })
+    except Exception as e:  # noqa: BLE001
+        log("aviso: página de deputados da ALETO falhou", e)
+
+    log("ALETO proposições 2025-2026 (SAPL)")
+    nomes_parl = {p["id"]: p["nome_parlamentar"] for p in sapl_aleto_todos("/parlamentares/parlamentar/")}
+    mapa_autor = {a["id"]: a.get("object_id") for a in sapl_aleto_todos("/base/autor/parlamentar/")}
+    tipos = {t["id"]: t["descricao"] for t in sapl_aleto_todos("/materia/tipomaterialegislativa/")}
+    itens = []
+    for ano in (2026, 2025):
+        pg = 1
+        while True:
+            d = sapl_aleto("/materia/materialegislativa/", page_size=100, page=pg, ano=ano)
+            for m in d.get("results", []):
+                tipo = tipos.get(m.get("tipo"), str(m.get("tipo")))
+                aut = []
+                for aid in (m.get("autores") or []):
+                    pid = mapa_autor.get(aid)
+                    if pid and pid in nomes_parl:
+                        n = nomes_parl[pid]
+                        if n not in aut:
+                            aut.append(n)
+                situacao = (m.get("resultado") or "").strip()
+                itens.append({
+                    "id": m.get("id"), "ano": m.get("ano") or ano,
+                    "numero": str(m.get("numero") or ""), "tipo": tipo,
+                    "grupo": grupo_materia_aleto(tipo),
+                    "data": m.get("data_apresentacao") or "",
+                    "situacao": situacao,
+                    "ementa": re.sub(r"\s+", " ", (m.get("ementa") or "")).strip()[:500],
+                    "autores": aut,
+                    "link": f"https://sapl.al.to.leg.br/materia/{m.get('id')}",
+                })
+            pag = d.get("pagination", {})
+            log("aleto", ano, pg, len(itens))
+            if not pag.get("next_page") or pg >= 80:
+                break
+            pg = pag["next_page"]
+            time.sleep(0.1)
+
+    vistos = set()
+    unicos = []
+    for x in itens:
+        if x["id"] in vistos:
+            continue
+        vistos.add(x["id"])
+        unicos.append(x)
+    itens = unicos
+    itens.sort(key=lambda x: (x["data"] or "", x["id"] or 0), reverse=True)
+
+    por_ano, por_grupo, por_tipo, por_situacao = Counter(), Counter(), Counter(), Counter()
+    por_autor = defaultdict(lambda: {"total": 0, "grupos": Counter(), "anos": Counter()})
+    for x in itens:
+        por_ano[str(x["ano"])] += 1
+        por_grupo[x["grupo"]] += 1
+        por_tipo[x["tipo"]] += 1
+        por_situacao[x["situacao"] or "Sem informação"] += 1
+        for nome in x["autores"]:
+            a = por_autor[nome]
+            a["total"] += 1
+            a["grupos"][x["grupo"]] += 1
+            a["anos"][str(x["ano"])] += 1
+    ranking = [{"parlamentar": k, "total": v["total"], "por_grupo": dict(v["grupos"]),
+                "por_ano": dict(v["anos"])}
+               for k, v in sorted(por_autor.items(), key=lambda kv: (-kv[1]["total"], kv[0]))]
+    datas = [x["data"] for x in itens if x["data"]]
+    def _sem_cargo(s):
+        return re.sub(r"^(DEPUTAD[OA]|DR|DRA|PROFESSOR|PROFESSORA)\s+", "", norm_chave(s))
+
+    totais_por_nome = {norm_chave(r["parlamentar"]): r for r in ranking}
+    for dep in deputados:
+        r = totais_por_nome.get(norm_chave(dep["nome"])) or totais_por_nome.get(_sem_cargo(dep["nome"]))
+        if not r:
+            for k, v in totais_por_nome.items():
+                if _sem_cargo(k) == _sem_cargo(dep["nome"]):
+                    r = v
+                    break
+        dep["total"] = r["total"] if r else 0
+        dep["por_grupo"] = r["por_grupo"] if r else {}
+    escrever("aleto.json", {
+        "fonte": {"nome": "Assembleia Legislativa do Tocantins (ALETO) — SAPL e página de deputados",
+                  "url": "https://sapl.al.to.leg.br/"},
+        "deputados": deputados,
+        "totais": {
+            "qtd": len(itens), "deputados": len(deputados),
+            "por_ano": [{"ano": a, "qtd": q} for a, q in sorted(por_ano.items(), reverse=True)],
+            "periodo": [min(datas, default=""), max(datas, default="")],
+        },
+        "por_grupo": [{"grupo": g, "qtd": q} for g, q in por_grupo.most_common()],
+        "por_tipo": [{"tipo": t, "qtd": q} for t, q in por_tipo.most_common()],
+        "por_situacao": [{"situacao": s, "qtd": q} for s, q in por_situacao.most_common(20)],
+        "por_autor": ranking,
+        "itens": itens,
+    })
+
+
+def escrever_salarios():
+    """Valores fixados em lei/decreto (com link da fonte) para cada cargo."""
+    escrever("salarios.json", {
+        "atualizado_em": datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds"),
+        "observacao": ("Os valores abaixo são os subsídios fixados em lei ou decreto. Não é a folha real: "
+                       "a folha pode ter descontos, 13º, férias e ajudas de custo. O site não coletou a folha "
+                       "nominal do Estado (portal bloqueia acesso automatizado) nem a da ALETO (exige captcha)."),
+        "cargos": [
+            {"cargo": "Governador do Tocantins", "nome": "Wanderlei Barbosa", "partido": "Republicanos",
+             "subsidio": 32518.44, "desde": "maio/2025", "base": "Lei estadual nº 4.667/2025 (altera a Lei nº 4.367/2024)",
+             "fonte": "https://sapl.al.to.leg.br/media/sapl/public/normajuridica/2025/1165/lei_4667-2025.pdf",
+             "gabinete": "O site não localizou um valor único de verba de gabinete do governador. As despesas da estrutura do governador aparecem na aba Governo do Tocantins (diárias e despesas por órgão: Secretaria Executiva da Governadoria, Casa Civil, Casa Militar e Secretaria de Comunicação)."},
+            {"cargo": "Vice-governador do Tocantins", "nome": "Laurez Moreira", "partido": "PSD",
+             "subsidio": 20811.80, "desde": "maio/2025", "base": "Lei estadual nº 4.667/2025",
+             "fonte": "https://sapl.al.to.leg.br/media/sapl/public/normajuridica/2025/1165/lei_4667-2025.pdf",
+             "gabinete": "Não há verba de gabinete legislativa; o vice-governador usa a estrutura do Executivo estadual."},
+            {"cargo": "Deputado(a) estadual (24 em exercício em dez/2026)", "nome": "Ver lista na aba Assembleia",
+             "partido": "Ver na aba Assembleia", "subsidio": 34774.64, "desde": "fev/2025",
+             "base": "Lei estadual nº 4.073/2022",
+             "fonte": "https://sapl.al.to.leg.br/media/sapl/public/normajuridica/2022/509/lei_4073-2022.pdf",
+             "gabinete": "Verba de gabinete de R$ 165.806,07 por mês para pagar a equipe (Ato da Mesa nº 7/2019; Manual do Parlamentar 2026). Até 65 secretários parlamentares, com salários de R$ 1.630,00 a R$ 7.250,00, mais três cargos fixos (chefe de gabinete, assessor especial e ajudante júnior). A verba não vai para o bolso do deputado: é o limite para contratar pessoal.",
+             "fonte_gabinete": "https://www.al.to.leg.br/arquivos/orientacoes-p-posse_82948.PDF",
+             "verba_indenizatoria": "A ALETO publica a verba indenizatória de cada deputado por mês, mas só em PDF: https://al.to.leg.br/transparencia/verbaIndenizatoria"},
+            {"cargo": "Prefeito de Palmas", "nome": "Eduardo Siqueira Campos", "partido": "Podemos",
+             "subsidio": 39643.08, "desde": "fev/2025 (com revisão anual em janeiro)",
+             "base": "Decreto Legislativo nº 2/2024, de 29/11/2024 (Diário Oficial de Palmas de 4/12/2024)",
+             "fonte": "https://diariooficial.palmas.to.gov.br/media/diario/3603-4-12-2024-21-38-0.pdf",
+             "gabinete": "O site não localizou valor único de verba de gabinete do prefeito. As despesas e diárias dos órgãos da Prefeitura aparecem nas abas Prefeitura de Palmas e Governo do Tocantins."},
+            {"cargo": "Vice-prefeito de Palmas", "nome": "Pastor Carlos Eduardo", "partido": "Agir",
+             "subsidio": 31714.46, "desde": "fev/2025 (com revisão anual em janeiro)",
+             "base": "Decreto Legislativo nº 2/2024",
+             "fonte": "https://diariooficial.palmas.to.gov.br/media/diario/3603-4-12-2024-21-38-0.pdf",
+             "gabinete": "Não há verba de gabinete legislativa; o vice-prefeito usa a estrutura da Prefeitura."},
+            {"cargo": "Vereador(a) de Palmas (23 em exercício em 2025–2028)", "nome": "Ver lista na aba Câmara de Palmas",
+             "partido": "Ver na aba Câmara de Palmas", "subsidio": None, "desde": "—",
+             "base": "O site não localizou o valor do subsídio dos vereadores na legislação municipal; consulte o portal da Câmara.",
+             "fonte": "https://palmas.to.leg.br/transparencia/",
+             "gabinete": "Gabinete com até 11 cargos em comissão (Lei municipal nº 3.178/2025) e verba de gabinete limitada a 50% da verba de deputado estadual (Lei nº 2.492/2019). A Cota para o Exercício da Atividade Parlamentar (Codap) equivale a 90% da cota dos deputados estaduais (Resolução nº 231/2023, alterada pela nº 245/2024).",
+             "fonte_gabinete": "https://legislativo.palmas.to.gov.br/media/leis/lei-ordinaria-3.178-2025-04-22-23-4-2025-14-5-49.pdf"},
+        ],
     })
 
 
 # ---------------------------------------------------------------------------
-
 def main():
     os.makedirs(SAIDA, exist_ok=True)
     agora = datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
     erros = []
     pedidos = [a for a in sys.argv[1:] if not a.startswith("-")]
-    blocos = [("to", coletar_to), ("palmas", coletar_palmas), ("camara", coletar_camara)]
+    blocos = [("to", coletar_to), ("palmas", coletar_palmas), ("camara", coletar_camara),
+              ("aleto", coletar_aleto)]
     if pedidos:
         blocos = [(n, f) for n, f in blocos if n in pedidos]
     for nome, fn in blocos:
@@ -690,6 +1104,11 @@ def main():
     if not repo and os.environ.get("GITHUB_REPOSITORY"):
         servidor = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
         repo = servidor + "/" + os.environ["GITHUB_REPOSITORY"]
+    try:
+        escrever_salarios()
+    except Exception as e:  # noqa: BLE001
+        log("ERRO ao gravar salarios.json", repr(e))
+        erros.append({"bloco": "salarios", "erro": str(e)})
     escrever("meta.json", {
         "gerado_em": agora,
         "repo": repo,
@@ -705,7 +1124,13 @@ def main():
              "descricao": "Fonte oficial das despesas, diárias e licitações estaduais."},
             {"nome": "SAPL – Câmara Municipal de Palmas",
              "url": "https://sapl.palmas.to.leg.br/",
-             "descricao": "Parlamentares, proposições e sessões da Câmara de Palmas."},
+             "descricao": "Parlamentares e proposições da Câmara de Palmas até 2024."},
+            {"nome": "Sistema Legislativo (Nexlegis) – Câmara Municipal de Palmas",
+             "url": "https://palmas.nexlegis.com.br/materias",
+             "descricao": "Proposições, vereadores, fotos e presenças de 2025 e 2026 da Câmara de Palmas (API pública do sistema novo)."},
+            {"nome": "SAPL e página de deputados – Assembleia Legislativa do TO (ALETO)",
+             "url": "https://sapl.al.to.leg.br/",
+             "descricao": "Deputados estaduais em exercício (nome e partido) e proposições de 2025 e 2026."},
         ],
         "erros": erros,
     })
