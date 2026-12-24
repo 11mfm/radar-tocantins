@@ -34,6 +34,9 @@ CONTASAVISTA = "https://contasavista.com.br/api/exportar/8/"
 PORTAL_PALMAS = "https://acessoainformacao.palmas.to.gov.br"
 SAPL_PALMAS = "https://sapl.palmas.to.leg.br/api"
 NEXLEGIS_PALMAS = "https://palmas.nexlegis.com.br/api"
+PORTAL_CAMARA = "https://acessoainformacao.palmas.to.leg.br"
+PORTAL_CAMARA_FOLHA = PORTAL_CAMARA + "/cidadao/transparencia/folhas"
+MESES = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
 
 def log(*a):
@@ -1041,13 +1044,171 @@ def coletar_aleto():
     })
 
 
+# ---------------------------------------------------------------------------
+# 5. Folha de pagamento da Câmara de Palmas (portal NucleoGov da Câmara)
+# ---------------------------------------------------------------------------
+
+def ng_camara(acao, **params):
+    """Chama uma ação da API do portal da Câmara de Palmas (NucleoGov).
+
+    A API recebe POST /api com multi_request=true e params em JSON. Ex.:
+    {"0": {"acao": "sgservidores/listar", "ano": "2026", "mes": "11", "limit": "0, 2000"}}.
+    """
+    p = dict(params)
+    p["acao"] = acao
+    dados = {"multi_request": "true", "params": json.dumps({"0": p})}
+    headers = {
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer": PORTAL_CAMARA_FOLHA,
+        "Origin": PORTAL_CAMARA,
+    }
+    r = baixar_json(PORTAL_CAMARA + "/api", dados=dados, headers=headers, timeout=120)
+    if isinstance(r, list):
+        return r[0] if r else []
+    if isinstance(r, dict):
+        return r.get("0", r)
+    return r
+
+
+def coletar_camara_folha():
+    """Folha de pagamento da Câmara Municipal de Palmas (fonte oficial NucleoGov)."""
+    log("Camara folha (portal NucleoGov)")
+    hoje = datetime.now(timezone(timedelta(hours=-3)))
+    achado = None
+    for ano in (hoje.year, hoje.year - 1):
+        inicio = hoje.month if ano == hoje.year else 12
+        for mes in range(inicio, 0, -1):
+            try:
+                r = ng_camara("sgservidores/listar", ano=str(ano), mes=str(mes), order={}, limit="0, 1")
+            except Exception as e:  # noqa: BLE001
+                log("aviso folha", ano, mes, repr(e))
+                continue
+            total = int(r.get("total") or 0) if isinstance(r, dict) else 0
+            if total:
+                achado = (ano, mes, total)
+                break
+        if achado:
+            break
+    if not achado:
+        raise RuntimeError("folha da Camara sem dados nos ultimos meses")
+    ano, mes, total = achado
+    log("folha", f"{mes:02d}/{ano}", "linhas", total)
+    dados = []
+    off = 0
+    while len(dados) < total:
+        r = ng_camara("sgservidores/listar", ano=str(ano), mes=str(mes), order={}, limit=f"{off}, 2000")
+        lote = r.get("dados", []) if isinstance(r, dict) else []
+        if not lote:
+            break
+        dados.extend(lote)
+        off += len(lote)
+        if len(lote) < 2000:
+            break
+
+    # "Folha Normal" é o pagamento do mês. "Adiantamento de 13º Salário" e "Rescisão" são contados à parte.
+    normal = [x for x in dados if (x.get("tipo") or "") == "Folha Normal"]
+    adiant = [x for x in dados if "13" in (x.get("tipo") or "")]
+    ver = [x for x in normal if (x.get("cargo") or "").strip().upper() in ("VEREADOR", "VEREADORA")]
+    base = max((num(x.get("salario_base")) for x in ver), default=0.0)
+    vereadores = sorted([{
+        "nome": (x.get("nome") or "").strip(),
+        "bruto": money(x.get("proventos")),
+        "liquido": money(x.get("liquido")),
+        "vinculo": (x.get("vinculo") or "").strip(),
+        "situacao": (x.get("situacao_servidor") or "").strip(),
+    } for x in ver], key=lambda v: v["nome"])
+
+    gab = defaultdict(lambda: {"pessoas": 0, "bruto": 0.0, "liquido": 0.0, "cargos": Counter()})
+    for x in normal:
+        loc = (x.get("lotacao") or x.get("local_trabalho") or "").strip()
+        up = loc.upper()
+        if up.startswith("GAB") or "GABINETE" in up:
+            g = gab[loc]
+            g["pessoas"] += 1
+            g["bruto"] += num(x.get("proventos"))
+            g["liquido"] += num(x.get("liquido"))
+            g["cargos"][(x.get("cargo") or "").strip()] += 1
+    gabinetes = sorted([{
+        "gabinete": k,
+        "pessoas": v["pessoas"],
+        "bruto": round(v["bruto"], 2),
+        "liquido": round(v["liquido"], 2),
+        "cargo_maior": (top(v["cargos"], 1)[0]["nome"] if v["cargos"] else ""),
+    } for k, v in gab.items()], key=lambda g: -g["bruto"])
+
+    itens = [{
+        "nome": (x.get("nome") or "").strip(),
+        "cargo": (x.get("cargo") or "").strip(),
+        "lotacao": (x.get("lotacao") or "").strip(),
+        "vinculo": (x.get("vinculo") or "").strip(),
+        "situacao": (x.get("situacao_servidor") or "").strip(),
+        "bruto": money(x.get("proventos")),
+        "liquido": money(x.get("liquido")),
+    } for x in normal]
+    itens.sort(key=lambda x: -x["bruto"])
+
+    por_cargo = defaultdict(float)
+    for x in normal:
+        por_cargo[(x.get("cargo") or "").strip()] += num(x.get("proventos"))
+
+    escrever("camara_folha.json", {
+        "fonte": PORTAL_CAMARA_FOLHA,
+        "periodo": {"ano": ano, "mes": mes, "rotulo": f"{MESES[mes]} de {ano}"},
+        "observacao": ("Folha de pagamento da Câmara Municipal de Palmas, como o portal oficial publica (NucleoGov). "
+                       "Bruto é o total antes dos descontos; líquido é o que a pessoa recebe. "
+                       "A folha do mês também traz o adiantamento de 13º salário (metade do valor), mostrado à parte para não somar duas vezes. "
+                       "Gabinete aqui é a soma dos salários brutos das pessoas lotadas no gabinete naquele mês; não é verba paga ao vereador. "
+                       "Cada pessoa aparece pelo nome completo, como no portal; o site não junta nomes."),
+        "totais": {
+            "linhas": len(dados),
+            "pessoas": len({x.get("matricula") for x in normal}),
+            "folha_normal_bruto": round(sum(num(x.get("proventos")) for x in normal), 2),
+            "folha_normal_liquido": round(sum(num(x.get("liquido")) for x in normal), 2),
+            "adiantamento_13": round(sum(num(x.get("proventos")) for x in adiant), 2),
+            "vereador_base": round(base, 2),
+            "vereador_bruto": round(sum(v["bruto"] for v in vereadores), 2),
+            "vereador_liquido": round(sum(v["liquido"] for v in vereadores), 2),
+            "vereadores": len(vereadores),
+            "gabinetes": len(gabinetes),
+            "gabinetes_pessoas": sum(g["pessoas"] for g in gabinetes),
+            "gabinetes_bruto": round(sum(g["bruto"] for g in gabinetes), 2),
+            "gabinetes_liquido": round(sum(g["liquido"] for g in gabinetes), 2),
+        },
+        "vereadores": vereadores,
+        "gabinetes": gabinetes,
+        "por_cargo": top(por_cargo, 15),
+        "itens": itens,
+    })
+
+
 def escrever_salarios():
     """Valores fixados em lei/decreto (com link da fonte) para cada cargo."""
+    folha = None
+    try:
+        with open(os.path.join(SAIDA, "camara_folha.json"), encoding="utf-8") as f:
+            folha = json.load(f)
+    except Exception:  # noqa: BLE001
+        folha = None
+    tf = (folha or {}).get("totais", {})
+    rot = (folha or {}).get("periodo", {}).get("rotulo", "")
+    ver_subs = tf.get("vereador_base") or None
+    if ver_subs:
+        ver_base = (f"Folha de pagamento da Câmara de Palmas (portal oficial NucleoGov), cargo VEREADOR: "
+                    f"salário base de R$ {ver_subs:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + ".")
+        ver_desde = f"folha de {rot}"
+        ver_gab = ("Gabinete com até 11 cargos em comissão (Lei municipal nº 3.178/2025) e verba de gabinete limitada a 50% da verba de deputado estadual (Lei nº 2.492/2019). "
+                   f"Na folha de {rot}, os {tf.get('gabinetes', 0)} gabinetes custaram R$ {tf.get('gabinetes_bruto', 0):,.2f} brutos para pagar {tf.get('gabinetes_pessoas', 0)} pessoas (lista completa na aba Salários). ".replace(",", "X").replace(".", ",").replace("X", ".") +
+                   "A Cota para o Exercício da Atividade Parlamentar (Codap) equivale a 90% da cota dos deputados estaduais (Resolução nº 231/2023, alterada pela nº 245/2024) e é publicada à parte, no sistema Prodata, que bloqueou o robô.")
+    else:
+        ver_base = "O site não localizou o valor do subsídio dos vereadores; consulte o portal da Câmara."
+        ver_desde = "—"
+        ver_gab = "Gabinete com até 11 cargos em comissão (Lei municipal nº 3.178/2025) e verba de gabinete limitada a 50% da verba de deputado estadual (Lei nº 2.492/2019)."
     escrever("salarios.json", {
         "atualizado_em": datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds"),
         "observacao": ("Os valores abaixo são os subsídios fixados em lei ou decreto. Não é a folha real: "
-                       "a folha pode ter descontos, 13º, férias e ajudas de custo. O site não coletou a folha "
-                       "nominal do Estado (portal bloqueia acesso automatizado) nem a da ALETO (exige captcha)."),
+                       "a folha pode ter descontos, 13º, férias e ajudas de custo. Exceção: a folha da Câmara de Palmas "
+                       "é coletada do portal oficial (aba Salários: subsídio dos vereadores, salários e equipe de cada gabinete no mês). "
+                       "O site não coleta a folha nominal do Estado (portal bloqueia acesso automatizado) nem a da ALETO (exige captcha)."),
         "cargos": [
             {"cargo": "Governador do Tocantins", "nome": "Wanderlei Barbosa", "partido": "Republicanos",
              "subsidio": 32518.44, "desde": "maio/2025", "base": "Lei estadual nº 4.667/2025 (altera a Lei nº 4.367/2024)",
@@ -1074,11 +1235,11 @@ def escrever_salarios():
              "base": "Decreto Legislativo nº 2/2024",
              "fonte": "https://diariooficial.palmas.to.gov.br/media/diario/3603-4-12-2024-21-38-0.pdf",
              "gabinete": "Não há verba de gabinete legislativa; o vice-prefeito usa a estrutura da Prefeitura."},
-            {"cargo": "Vereador(a) de Palmas (23 em exercício em 2025–2028)", "nome": "Ver lista na aba Câmara de Palmas",
-             "partido": "Ver na aba Câmara de Palmas", "subsidio": None, "desde": "—",
-             "base": "O site não localizou o valor do subsídio dos vereadores na legislação municipal; consulte o portal da Câmara.",
-             "fonte": "https://palmas.to.leg.br/transparencia/",
-             "gabinete": "Gabinete com até 11 cargos em comissão (Lei municipal nº 3.178/2025) e verba de gabinete limitada a 50% da verba de deputado estadual (Lei nº 2.492/2019). A Cota para o Exercício da Atividade Parlamentar (Codap) equivale a 90% da cota dos deputados estaduais (Resolução nº 231/2023, alterada pela nº 245/2024).",
+            {"cargo": "Vereador(a) de Palmas (23 em exercício em 2025–2028)", "nome": "Ver lista na aba Câmara de Palmas (e a folha abaixo)",
+             "partido": "Ver na aba Salários", "subsidio": ver_subs, "desde": ver_desde,
+             "base": ver_base,
+             "fonte": PORTAL_CAMARA_FOLHA,
+             "gabinete": ver_gab,
              "fonte_gabinete": "https://legislativo.palmas.to.gov.br/media/leis/lei-ordinaria-3.178-2025-04-22-23-4-2025-14-5-49.pdf"},
         ],
     })
@@ -1091,7 +1252,7 @@ def main():
     erros = []
     pedidos = [a for a in sys.argv[1:] if not a.startswith("-")]
     blocos = [("to", coletar_to), ("palmas", coletar_palmas), ("camara", coletar_camara),
-              ("aleto", coletar_aleto)]
+              ("camara_folha", coletar_camara_folha), ("aleto", coletar_aleto)]
     if pedidos:
         blocos = [(n, f) for n, f in blocos if n in pedidos]
     for nome, fn in blocos:
@@ -1131,6 +1292,12 @@ def main():
             {"nome": "SAPL e página de deputados – Assembleia Legislativa do TO (ALETO)",
              "url": "https://sapl.al.to.leg.br/",
              "descricao": "Deputados estaduais em exercício (nome e partido) e proposições de 2025 e 2026."},
+            {"nome": "Portal da Câmara Municipal de Palmas (NucleoGov)",
+             "url": PORTAL_CAMARA + "/",
+             "descricao": "Folha de pagamento da Câmara: subsídio dos vereadores, salários, cargos e lotação da equipe de cada gabinete; a página também publica despesas, duodécimo e padrão remuneratório."},
+            {"nome": "Site da Câmara Municipal de Palmas",
+             "url": "https://palmas.to.leg.br/",
+             "descricao": "Página oficial da Câmara: ficha de cada vereador, transparência, leis e notícias."},
         ],
         "erros": erros,
     })

@@ -176,7 +176,7 @@
     ['emendas-palmas', 'Emendas para Palmas'],
     ['estado', 'Governo do TO'],
     ['palmas', 'Prefeitura de Palmas'],
-    ['promessas', 'Promessas e mural'],
+    ['promessas', 'Promessas e fórum'],
     ['salarios', 'Salários e verbas'],
     ['pergunte', 'Pergunte'],
     ['fontes', 'Fontes e método']
@@ -534,8 +534,8 @@
   }
 
   function paginaSalarios() {
-    return Promise.all([get('salarios.json'), get('aleto.json').catch(function () { return null; }), get('camara_proposicoes.json').catch(function () { return null; })]).then(function (r) {
-      var s = r[0], al = r[1], cam = r[2];
+    return Promise.all([get('salarios.json'), get('aleto.json').catch(function () { return null; }), get('camara_proposicoes.json').catch(function () { return null; }), get('camara_folha.json').catch(function () { return null; })]).then(function (r) {
+      var s = r[0], al = r[1], cam = r[2], folha = r[3];
       var h = '<section><span class="eye">Quanto custa quem manda</span><h2>Salários e verbas de gabinete</h2>' +
         '<p class="sub">' + esc(s.observacao || '') + '</p>' +
         '<div class="tabela-wrap" style="max-height:none"><table><thead><tr><th>Cargo</th><th>Quem ocupa</th><th>Partido</th><th class="num">Subsídio mensal</th><th>Base legal e gabinete</th></tr></thead><tbody>' +
@@ -550,6 +550,30 @@
         }).join('') + '</tbody></table></div>' +
         '<p class="fonte">Subsídio é o valor fixado em lei ou decreto; pode ter descontos legais (previdência, imposto) e revisão anual. Verba de gabinete não é salário: é o limite para pagar a equipe e os custos do mandato.</p></section>';
 
+      if (folha && folha.totais) {
+        var tf = folha.totais;
+        h += '<section id="folha-camara"><span class="eye">Fonte oficial, mês a mês</span><h2>Folha de pagamento da Câmara de Palmas — ' + esc(folha.periodo.rotulo) + '</h2>' +
+          '<p class="sub">' + esc(folha.observacao || '') + '</p>' +
+          '<div class="cards">' +
+          card('Subsídio base do vereador', brl(tf.vereador_base), 'Valor do cargo VEREADOR na folha da Câmara.') +
+          card('Folha da Câmara (bruto)', brl(tf.folha_normal_bruto), n(tf.pessoas) + ' pessoas na folha normal.', 'k-l') +
+          card('Equipe dos gabinetes (bruto)', brl(tf.gabinetes_bruto), n(tf.gabinetes_pessoas) + ' pessoas em ' + n(tf.gabinetes) + ' gabinetes.', 'k-b') +
+          card('Vereadores na folha', n(tf.vereadores), 'Bruto ' + brl(tf.vereador_bruto) + '; líquido ' + brl(tf.vereador_liquido) + '.', 'k-h') +
+          '</div>' +
+          '<div class="panel"><h3>Vereadores na folha de ' + esc(folha.periodo.rotulo) + '</h3>' +
+          '<div class="tabela-wrap"><table><thead><tr><th>Nome na folha</th><th class="num">Bruto</th><th class="num">Líquido</th><th>Situação</th></tr></thead><tbody>' +
+          folha.vereadores.map(function (v) {
+            return '<tr><td>' + esc(v.nome) + '</td><td class="num">' + brl(v.bruto) + '</td><td class="num">' + brl(v.liquido) + '</td><td>' + esc(v.situacao) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<p class="fonte">Cada pessoa aparece pelo nome completo, como o portal publica; o site não junta nomes nem confere apelidos. O bruto do vereador é o subsídio do mês; o líquido já tem os descontos legais (previdência, imposto).</p></div>' +
+          '<div class="panel"><h3>Quanto custa a equipe de cada gabinete</h3>' +
+          '<p class="mut e">Soma dos salários brutos das pessoas lotadas no gabinete em ' + esc(folha.periodo.rotulo) + '. Inclui o Gabinete da Presidência. Não é dinheiro pago ao vereador.</p>' +
+          '<div class="tabela-wrap"><table><thead><tr><th>Gabinete (como está na folha)</th><th class="num">Pessoas</th><th class="num">Bruto no mês</th><th>Cargo mais comum</th></tr></thead><tbody>' +
+          folha.gabinetes.map(function (g) {
+            return '<tr><td>' + esc(g.gabinete) + '</td><td class="num">' + n(g.pessoas) + '</td><td class="num"><strong>' + brl(g.bruto) + '</strong></td><td>' + esc(g.cargo_maior || '—') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<p class="fonte">Fonte: <a href="' + esc(folha.fonte) + '" target="_blank" rel="noopener">Portal da Câmara de Palmas (folha de pagamento)</a>. Adiantamento de 13º na folha do mês: ' + brl(tf.adiantamento_13) + ' (contado à parte).</p></div></section>';
+      }
       if (al) {
         h += '<section><span class="eye">Junto com os dados</span><h2>Partido de cada deputado estadual</h2>' +
           '<p class="sub">Lista oficial da ALETO (dezembro de 2026). A partir de 1º/1/2027 toma posse a 11ª legislatura, eleita em outubro de 2026.</p>' +
@@ -573,8 +597,8 @@
       h += '<div class="panel"><h3>O que ainda não está nesta aba</h3><ul>' +
         '<li>A folha de pagamento nominal do Estado (com descontos e 13º) não é coletada: o portal do Estado bloqueia acesso automatizado.</li>' +
         '<li>A folha da ALETO tem captcha; o site mostra o subsídio fixado em lei.</li>' +
-        '<li>O valor do subsídio dos vereadores de Palmas não foi localizado na legislação municipal; o link do portal da Câmara está acima.</li>' +
-        '<li>Verbas indenizatórias dos vereadores (Codap) e dos deputados estão publicadas em PDF nos portais; o site ainda não lê esses PDFs.</li></ul></div>';
+        '<li>A folha da Câmara de Palmas é coletada (seção acima). A folha da Prefeitura de Palmas (servidores do Executivo) fica em portaldatransparencia.palmas.to.gov.br/folhapagamento, que não respondeu ao robô.</li>' +
+        '<li>Verba indenizatória/Codap dos vereadores fica no sistema Prodata (prodata.palmas.to.gov.br), que bloqueou o robô; a dos deputados estaduais está em PDF no site da ALETO. O site não lê esses PDFs.</li></ul></div>';
       return h;
     });
   }
@@ -602,7 +626,7 @@
         '<select id="pr-pessoa"><option value="">Escolha uma pessoa…</option><optgroup label="Câmara de Palmas (vereador)">' + opts('Câmara') + '</optgroup>' +
         '<optgroup label="Assembleia do TO (deputado)">' + opts('Assembleia') + '</optgroup></select></label></div>' +
         '<div id="pr-res"></div></section>';
-      h += muralHtml();
+      h += forumHtml();
       setTimeout(function () {
         var sel = el('pr-pessoa'), res = el('pr-res');
         sel.addEventListener('change', function () {
@@ -622,51 +646,80 @@
             }).join('') + '</ul>' + (itens.length > 120 ? '<p class="sem">Mostrando 120 de ' + n(itens.length) + '.</p>' : '') + '</div>';
           res.innerHTML = html;
         });
-        ligarMural();
+        ligarForum();
       }, 0);
       return h;
     });
   }
-  function muralHtml() {
-    var repo = meta && meta.repo ? meta.repo + '/issues/new?title=' + encodeURIComponent('Mural: promessa ou cobrança') + '&body=' : '';
-    return '<section><span class="eye">Fórum dos moradores</span><h2>Mural: o que prometeram, o que cumpriram, o que falta</h2>' +
-      '<p class="sub">Escreva o que você viu no seu bairro ou na sua cidade. <strong>O texto fica guardado só neste navegador</strong> (não é enviado para a internet e outras pessoas não veem). Para publicar e permitir que outras pessoas leiam, copie o texto e envie pelo repositório do projeto.</p>' +
-      '<form class="mural-form" id="mural-form"><input id="m-nome" maxlength="60" placeholder="Seu nome ou apelido (opcional)" autocomplete="off">' +
-      '<textarea id="m-texto" maxlength="1200" placeholder="Ex.: Prometeram a creche do setor X. Ainda não foi entregue. (Diga o setor, a data e, se puder, o link da fonte.)" required></textarea>' +
-      '<div><button class="btn" type="submit">Salvar no meu navegador</button> ' +
-      '<button class="btn ghost" type="button" id="m-limpar">Apagar tudo</button>' +
-      (repo ? ' <a class="btn ghost" href="' + esc(repo) + '" target="_blank" rel="noopener">Enviar para o repositório (público)</a>' : '') + '</div></form>' +
-      '<div id="mural-posts"></div>' +
-      '<p class="fonte">O site não confere nem edita o que você escreve no mural. Não publique dados pessoais de terceiros, ofensas ou acusações sem prova.</p></section>';
+  function repoParts() {
+    var m = meta && meta.repo ? /github\.com\/([^/]+)\/([^/?#]+)/.exec(meta.repo) : null;
+    return m ? { own: m[1], repo: m[2].replace(/\.git$/, '') } : null;
   }
-  function lerMural() {
-    try { return JSON.parse(localStorage.getItem(MURAL_KEY) || '[]'); } catch (e) { return []; }
+  function forumHtml() {
+    var rp = repoParts();
+    var repo = rp ? 'https://github.com/' + rp.own + '/' + rp.repo : '';
+    var cats = ['Promessa não cumprida', 'Obra parada', 'O que foi cumprido', 'Cobrança ou pedido', 'Outro assunto'];
+    return '<section id="forum"><span class="eye">Fórum dos moradores</span><h2>Fórum: o que prometeram, o que cumpriram, o que falta</h2>' +
+      '<p class="sub">Aqui qualquer pessoa lê os recados. Para escrever, é preciso entrar com uma conta gratuita do GitHub: o seu recado vira uma <strong>issue pública</strong> no repositório do projeto e qualquer pessoa pode responder nela. O site não edita nem confere os recados; ele só mostra o que está publicado lá.</p>' +
+      '<div class="tools"><button class="btn" type="button" id="forum-novo">Escrever no fórum</button> ' +
+      '<button class="btn ghost" type="button" id="forum-atualizar">Atualizar recados</button>' +
+      (repo ? ' <a class="btn ghost" href="' + esc(repo + '/issues') + '" target="_blank" rel="noopener">Ver todos no GitHub</a>' : '') + '</div>' +
+      '<form class="mural-form" id="forum-form" hidden>' +
+      '<label class="field" for="f-cat">Assunto<select id="f-cat">' + cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+      '<input id="f-onde" maxlength="90" placeholder="Bairro, setor ou órgão (opcional)" autocomplete="off">' +
+      '<textarea id="f-texto" maxlength="1500" placeholder="Conte o fato: o que prometeram, quem prometeu, quando, onde e o que falta. Se tiver link da fonte, cole aqui." required></textarea>' +
+      '<input id="f-fonte" maxlength="300" placeholder="Link da fonte (opcional)" autocomplete="off">' +
+      '<div class="mut e">Ao clicar, o GitHub abre uma página para você entrar (ou criar conta grátis) e confirmar a publicação. O texto vai junto; não precisa digitar de novo.</div>' +
+      '<div><button class="btn" type="submit">Continuar no GitHub para publicar</button> <button class="btn ghost" type="button" id="forum-cancelar">Cancelar</button></div></form>' +
+      '<div id="forum-posts"><p class="sem">Carregando recados…</p></div>' +
+      '<p class="fonte">Regras: sem dados pessoais de terceiros, sem ofensas e sem acusação sem prova. Promessa não cumprida não é crime: registre o fato, o local e a data. Promessa cumprida também vale. O site não apaga nem muda o que está no fórum; para pedir remoção de algo irregular, abra uma issue no mesmo repositório.</p></section>';
   }
-  function ligarMural() {
-    var form = el('mural-form'), lista = el('mural-posts');
-    if (!form) return;
-    function desenhar() {
-      var posts = lerMural();
-      lista.innerHTML = posts.length ? posts.slice().reverse().map(function (p) {
-        return '<div class="post"><div class="meta">' + esc(p.nome || 'Anônimo') + ' · ' + esc(p.em || '') + '</div><p>' + esc(p.texto) + '</p></div>';
-      }).join('') : '<p class="sem">Nenhum recado salvo neste navegador ainda.</p>';
+  function ligarForum() {
+    var box = el('forum-posts'), form = el('forum-form'), rp = repoParts();
+    if (!box || !form) return;
+    function abrir(v) { form.hidden = !v; if (v) { var t = el('f-texto'); if (t) t.focus(); } }
+    el('forum-novo').addEventListener('click', function () { abrir(form.hidden); });
+    el('forum-cancelar').addEventListener('click', function () { abrir(false); });
+    function carregar() {
+      if (!rp) { box.innerHTML = '<p class="sem">O fórum precisa do endereço do repositório. Veja o arquivo meta.json.</p>'; return; }
+      box.innerHTML = '<p class="sem">Carregando recados…</p>';
+      fetch('https://api.github.com/repos/' + rp.own + '/' + rp.repo + '/issues?state=all&per_page=60&sort=created&direction=desc', { headers: { 'Accept': 'application/vnd.github+json' } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (lista) {
+          var posts = lista.filter(function (x) { return !x.pull_request && x.title && x.title.indexOf('[Fórum]') === 0; });
+          if (!posts.length) {
+            box.innerHTML = '<p class="sem">Nenhum recado publicado ainda. Seja a primeira pessoa: clique em “Escrever no fórum”.</p>';
+            return;
+          }
+          box.innerHTML = '<p class="mut e">' + n(posts.length) + ' recado(s) publicado(s). O site mostra até 60, do mais novo para o mais antigo.</p>' + posts.map(function (p) {
+            var txt = String(p.body || '').replace(/\r/g, '').trim();
+            var curto = txt.length > 420 ? txt.slice(0, 420) + '…' : txt;
+            var t = p.title.replace('[Fórum]', '').trim();
+            return '<div class="post"><div class="meta">' + esc(p.user ? p.user.login : 'alguém') + ' · ' + esc(dataBR(p.created_at)) +
+              ' · ' + (p.state === 'closed' ? 'encerrado' : 'aberto') + ' · ' + n(p.comments || 0) + ' resposta(s)</div>' +
+              '<h3 style="margin:0 0 4px;font-size:1rem">' + esc(t) + '</h3><p>' + esc(curto) + '</p>' +
+              '<p class="fonte"><a href="' + esc(p.html_url) + '" target="_blank" rel="noopener">abrir e responder no GitHub</a></p></div>';
+          }).join('');
+        })
+        .catch(function (err) {
+          box.innerHTML = '<p class="sem">Não foi possível carregar o fórum agora (' + esc(err.message) + '). O GitHub limita leituras sem conta. ' +
+            '<a href="https://github.com/' + rp.own + '/' + rp.repo + '/issues" target="_blank" rel="noopener">Ver os recados direto no GitHub</a>.</p>';
+        });
     }
+    el('forum-atualizar').addEventListener('click', carregar);
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      var txt = (el('m-texto').value || '').trim();
-      if (!txt) return;
-      var posts = lerMural();
-      posts.push({ nome: (el('m-nome').value || '').trim(), texto: txt, em: new Date().toLocaleString('pt-BR') });
-      try { localStorage.setItem(MURAL_KEY, JSON.stringify(posts)); } catch (e) { alert('Não foi possível salvar neste navegador.'); return; }
-      el('m-texto').value = '';
-      desenhar();
+      var cat = el('f-cat').value, onde = (el('f-onde').value || '').trim(), txt = (el('f-texto').value || '').trim(), fontel = (el('f-fonte').value || '').trim();
+      if (txt.length < 20) { alert('Escreva um pouco mais: conte o fato com o local e a data.'); return; }
+      if (!rp) { alert('O fórum precisa do endereço do repositório.'); return; }
+      var resumo = txt.replace(/\s+/g, ' ').slice(0, 70);
+      var titulo = '[Fórum] ' + cat + (onde ? ' — ' + onde : '') + ': ' + resumo;
+      var corpo = txt + '\n\n' + (onde ? 'Local: ' + onde + '\n' : '') + (fontel ? 'Fonte: ' + fontel + '\n' : '') +
+        '\nEnviado pelo fórum do Radar Tocantins em ' + new Date().toLocaleDateString('pt-BR') + '.';
+      var url = 'https://github.com/' + rp.own + '/' + rp.repo + '/issues/new?title=' + encodeURIComponent(titulo) + '&body=' + encodeURIComponent(corpo);
+      window.open(url, '_blank', 'noopener');
     });
-    el('m-limpar').addEventListener('click', function () {
-      if (!confirm('Apagar todos os recados salvos neste navegador?')) return;
-      try { localStorage.removeItem(MURAL_KEY); } catch (e) { /* ok */ }
-      desenhar();
-    });
-    desenhar();
+    carregar();
   }
 
   function paginaPergunte() {
@@ -991,6 +1044,7 @@
         '<li><strong>Prefeitura de Palmas</strong>: Portal da Transparência da Prefeitura (API pública NucleoGov): emendas parlamentares, despesas, diárias e licitações.</li>' +
         '<li><strong>Câmara de Palmas (2025–2026)</strong>: sistema legislativo Nexlegis (palmas.nexlegis.com.br), API pública: proposições, vereadores, fotos e presenças.</li>' +
         '<li><strong>Câmara de Palmas (2022–2024)</strong>: SAPL (sapl.palmas.to.leg.br), API pública.</li>' +
+        '<li><strong>Folha de pagamento da Câmara de Palmas</strong>: portal oficial da Câmara (acessoainformacao.palmas.to.leg.br, sistema NucleoGov), API pública: subsídio dos vereadores, servidores e equipe de cada gabinete, mês a mês.</li>' +
         '<li><strong>Assembleia Legislativa do TO</strong>: página oficial de deputados (al.to.leg.br/perfil) e SAPL da ALETO (sapl.al.to.leg.br), API pública.</li>' +
         '<li><strong>Salários e verbas</strong>: leis, decretos e o Manual do Parlamentar, com o link de cada norma. O site não coletou a folha nominal.</li></ul></div>' +
         '<div class="panel"><h3>O que é soma feita por este site</h3>' +
@@ -1005,11 +1059,15 @@
         '<li>Os dados de 2026 são parciais: dependem do que cada portal já publicou na data da coleta.</li>' +
         '<li>O Contas à Vista entrega até 200 mil lançamentos por consulta. Para 2026, o site baixa o ano em quatro partes (um trimestre por vez).</li>' +
         '<li>O SAPL da Câmara de Palmas tem proposições até 2024; as de 2025–2026 estão no Nexlegis.</li>' +
-        '<li>O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita e avisa quando não cita.</li>' +
+        '<li>O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita e avisa quando não cita. O site da Câmara (palmas.to.leg.br) também não mostra o partido nas páginas dos vereadores, e a filiação do SAPL está desatualizada.</li>' +
         '<li>Emendas de deputados estaduais (emendas estaduais) ainda não são coletadas: o sistema TransfereTO/SEPLAN não respondeu ao robô.</li>' +
-        '<li>Salários: o site mostra o subsídio fixado em lei/decreto, não a folha real. A folha do Estado bloqueia acesso automatizado; a da ALETO exige captcha; o subsídio dos vereadores de Palmas não foi localizado na legislação municipal.</li>' +
-        '<li>Verba indenizatória de deputados e a Cota de Atividade Parlamentar (Codap) dos vereadores estão publicadas em PDF ou não foram coletadas.</li>' +
-        '<li>O mural de promessas fica salvo só no navegador de quem escreve e não é publicado no site.</li>' +
+        '<li>Salários: o site mostra o subsídio fixado em lei/decreto e, para a Câmara de Palmas, a folha real publicada no portal (aba Salários). A folha do Estado bloqueia acesso automatizado; a da ALETO exige captcha; a da Prefeitura de Palmas (portaldatransparencia.palmas.to.gov.br/folhapagamento) não respondeu ao robô.</li>' +
+        '<li>Verba indenizatória dos deputados estaduais está publicada só em PDF no site da ALETO; o site não lê esses PDFs.</li>' +
+        '<li>Fórum: os recados ficam publicados como issues no repositório do projeto no GitHub; para escrever é preciso conta GitHub (gratuita). O site só lê e mostra; não edita nem apaga.</li>' +
+        '<li>Sites que não responderam ao robô (tempo esgotado) e ficaram fora: transparencia.to.gov.br, portaldatransparencia.palmas.to.gov.br, dadosabertos.palmas.to.gov.br, diariooficial.palmas.to.gov.br e legislativo.palmas.to.gov.br (portal antigo da Câmara).</li>' +
+        '<li>Portal da Transparência Federal (portaldatransparencia.gov.br/localidades/1721000-palmas): mostra captcha para robôs; a API oficial pede uma chave pedida por e-mail. O radar do Atricon (radardatransparencia.atricon.org.br) é de terceiros e bloqueou o robô (403). Ficaram como links de consulta.</li>' +
+        '<li>Previpalmas (previpalmas.to.gov.br/transparencia): portal oficial da previdência municipal; não tem dados abertos coletados pelo robô.</li>' +
+        '<li>Verba indenizatória/Codap dos vereadores: fica no sistema Prodata (prodata.palmas.to.gov.br), que bloqueou o robô (403).</li>' +
         '<li>Valor previsto de emenda não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.</li>' +
         '<li>Dado ausente não é falta: se o portal não registrou algo, o site não acusa ninguém.</li></ul></div>' +
         '<div class="panel"><h3>Achou um erro?</h3><p>' +
