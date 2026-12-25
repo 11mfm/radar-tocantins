@@ -23,4 +23,4 @@ jobs:
           git add site/app.js site/estilo.css site/index.html README.md
           git commit -m "feat: busca refinada no lugar da aba Pergunte (sem IA) e recomendacoes"
           git pull --rebase --autostash origin main || true
-          git push HEAD:main
+          git push origin HEAD:main
