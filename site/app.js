@@ -7,13 +7,6 @@
   var meta = null;
   var INDICE = null;
   var RESUMO = null;
-  var GEM_KEY = 'radar_gemini_chave';
-  var GEM_MOD = 'radar_gemini_modelo';
-  var OR_KEY = 'radar_openrouter_chave';
-  var OR_MOD = 'radar_openrouter_modelo';
-  var IA_PROV = 'radar_ia_provedor';
-  var IA_URL_OR = 'https://openrouter.ai/api/v1/chat/completions';
-  var IA_URL_GEM = 'https://generativelanguage.googleapis.com/v1beta/models/';
   var MURAL_KEY = 'radar_mural';
 
   // ------------------------------------------------------------------ util
@@ -239,7 +232,7 @@
     ['palmas', 'Prefeitura de Palmas'],
     ['promessas', 'Promessas e fórum'],
     ['salarios', 'Salários e verbas'],
-    ['pergunte', 'Pergunte'],
+    ['buscar', 'Buscar'],
     ['fontes', 'Fontes e método']
   ];
 
@@ -265,250 +258,995 @@
     RESUMO = Promise.all([
       get('to_emendas.json'), get('to_despesas.json'), get('palmas_emendas.json'), get('palmas_despesas.json'),
       get('to_diarias.json'), get('palmas_diarias.json'), get('camara_proposicoes.json'), get('aleto.json'),
-      get('salarios.json'), get('to_licitacoes.json'), get('palmas_licitacoes.json'), get('quemresolve.json').catch(function () { return null; })
+      get('salarios.json'), get('to_licitacoes.json'), get('palmas_licitacoes.json'), get('quemresolve.json').catch(function () { return null; }),
+      get('camara_folha.json').catch(function () { return null; })
     ]).then(function (r) {
-      return { te: r[0], td: r[1], pe: r[2], pd: r[3], tdia: r[4], pdia: r[5], cam: r[6], al: r[7], sal: r[8], tl: r[9], pl: r[10], qr: r[11] };
+      return { te: r[0], td: r[1], pe: r[2], pd: r[3], tdia: r[4], pdia: r[5], cam: r[6], al: r[7], sal: r[8], tl: r[9], pl: r[10], qr: r[11], folha: r[12] };
     });
     return RESUMO;
   }
-  function carregarIndice() {
-    if (INDICE) return INDICE;
-    INDICE = carregarResumo().then(function (d) {
-      var idx = [];
-      function add(kind, titulo, texto, url, extra) {
-        idx.push({ k: kind, t: titulo, x: texto || '', u: url || '', s: norm(titulo + ' ' + (texto || '') + ' ' + (extra || '')) });
-      }
-      d.cam.itens.forEach(function (x) {
-        add('Câmara de Palmas', x.tipo + ' nº ' + x.numero + '/' + x.ano + (x.autores.length ? ' — ' + x.autores.join(', ') : ''),
-          (x.situacao ? 'Situação: ' + x.situacao + '. ' : '') + x.ementa, x.link, x.grupo + ' ' + x.ano);
-      });
-      d.al.itens.forEach(function (x) {
-        add('Assembleia do TO', x.tipo + ' nº ' + x.numero + '/' + x.ano + (x.autores.length ? ' — ' + x.autores.join(', ') : ''),
-          x.ementa, x.link, x.grupo + ' ' + x.ano);
-      });
-      (d.te.itens || []).forEach(function (x) {
-        add('Emenda federal para o TO', x.autor + ' — ' + x.funcao + ' (' + x.ano + ')',
-          x.acao + '. Empenhado ' + brl(x.empenhado) + ', pago ' + brl(x.pago) + '. ' + x.localidade, x.fonte, x.tipo + ' ' + x.localidade);
-      });
-      (d.pe.itens || []).forEach(function (x) {
-        add('Emenda para Palmas', (x.autoria || 'Sem autoria') + ' — ' + (x.objeto || ''),
-          'Previsto ' + brl(x.previsto) + ', recebido ' + brl(x.realizado) + '. ' + (x.funcao || '') + '. ' + (x.status || ''), x.link || '', x.esfera + ' ' + x.ano + ' ' + (x.partido || ''));
-      });
-      (d.td.maiores || []).slice(0, 100).forEach(function (x) {
-        add('Despesa do Estado', x.orgao + ' — ' + x.favorecido, x.historico + ' (' + dataBR(x.data) + '). Empenhado ' + brl(x.empenhado), x.fonte || 'https://transparencia.to.gov.br/despesas', '');
-      });
-      (d.pd.maiores || []).slice(0, 100).forEach(function (x) {
-        add('Despesa da Prefeitura', x.orgao + ' — ' + x.fornecedor, x.descricao + ' (' + dataBR(x.data) + '). ' + brl(x.valor), '', '');
-      });
-      (d.tdia.maiores || []).slice(0, 60).forEach(function (x) {
-        add('Diária do Estado', x.orgao + ' — ' + x.destino, x.motivo + '. ' + dataBR(x.inicio) + ' a ' + dataBR(x.fim) + '. ' + brl(x.valor), '', '');
-      });
-      (d.pdia.maiores || []).slice(0, 60).forEach(function (x) {
-        add('Diária da Prefeitura', x.orgao + ' — ' + x.destino, (x.favorecido || '') + '. ' + (x.descricao || '') + '. ' + brl(x.valor), '', '');
-      });
-      (d.tl.itens || []).slice(0, 80).forEach(function (x) {
-        add('Licitação do Estado', x.numero + ' — ' + x.orgao, x.objeto + '. ' + x.situacao, '', '');
-      });
-      (d.pl.itens || []).slice(0, 80).forEach(function (x) {
-        add('Licitação da Prefeitura', x.numero + ' — ' + x.orgao, x.objeto + '. ' + x.situacao, '', '');
-      });
-      (d.sal.cargos || []).forEach(function (x) {
-        add('Salário e verba', x.cargo + ' — ' + x.nome,
-          (x.subsidio != null ? 'Subsídio ' + brl(x.subsidio) + ' (' + x.base + '). ' : '') + x.gabinete, x.fonte, x.partido + ' ' + x.base);
-      });
-      if (d.qr) {
-        [['Vereador(a) de Palmas', d.qr.vereadores_palmas], ['Deputado(a) estadual do TO', d.qr.deputados_estaduais], ['Deputado(a) federal do TO', d.qr.deputados_federais]].forEach(function (par) {
-          var sec = par[1] || {};
-          (sec.parlamentares || []).forEach(function (p) {
-            var cont = (p.emails || []).concat(p.telefones || []).join(', ');
-            add('Contatos e comissões', par[0] + ' — ' + p.nome + (p.partido ? ' (' + p.partido + ')' : ''),
-              (p.comissoes && p.comissoes.length ? (p.cargo_comissao ? p.cargo_comissao + ': ' : '') + p.comissoes.join('; ') + '. ' : '') +
-              (cont ? 'Contato: ' + cont + '. ' : '') + (p.perfil_oficial ? 'Perfil oficial no site da casa.' : ''),
-              p.perfil_oficial || sec.url, 'quem resolve contatos comissoes');
-          });
-        });
-        var e26 = d.qr.eleitos_2026 || {};
-        (e26.deputados_estaduais || []).concat(e26.deputados_federais || [], e26.senadores || []).forEach(function (x) {
-          add('Eleitos em 2026 no TO', x.nome + ' (' + x.partido + ')', 'Situação: ' + (x.situacao || 'eleito') + '.', x.contato_hoje || e26.url, 'eleito 2026 governador senador deputado');
-        });
-      }
-      return idx;
-    });
-    return INDICE;
+  // ------------------------------------------------------ motor de busca
+  var BUSCA = { p: null, idx: null };
+  var STOP2 = {
+    de: 1, da: 1, do: 1, das: 1, dos: 1, em: 1, no: 1, na: 1, nos: 1, nas: 1, ao: 1, aos: 1, a: 1, o: 1, os: 1, as: 1, e: 1, ou: 1, mas: 1,
+    que: 1, qual: 1, quais: 1, quando: 1, onde: 1, como: 1, porque: 1, por: 1, para: 1, pra: 1, com: 1, sem: 1, sobre: 1, entre: 1, ate: 1, apos: 1,
+    um: 1, uma: 1, uns: 1, umas: 1, seu: 1, sua: 1, seus: 1, suas: 1, meu: 1, minha: 1, me: 1, te: 1, se: 1, ele: 1, ela: 1, eles: 1, elas: 1,
+    isso: 1, isto: 1, esse: 1, essa: 1, este: 1, esta: 1, aquele: 1, aquela: 1, mais: 1, menos: 1, muito: 1, pouco: 1, ja: 1, ainda: 1, tambem: 1,
+    nao: 1, sim: 1, so: 1, ser: 1, e: 1, era: 1, foi: 1, foram: 1, tem: 1, tenho: 1, ter: 1, ha: 1, faz: 1, fez: 1, ver: 1, saber: 1, quero: 1,
+    mostrar: 1, voce: 1, voces: 1, quanto: 1, quanta: 1, quantos: 1, quantas: 1, custa: 1, custam: 1, ganha: 1, ganham: 1, recebe: 1, recebem: 1,
+    pelo: 1, pela: 1, pelos: 1, pelas: 1, num: 1, numa: 1, aqui: 1, la: 1, ai: 1, tudo: 1, todos: 1, todas: 1, alguma: 1, algum: 1, tipo: 1, coisa: 1, gastou: 1, gastaram: 1, pagou: 1, pagaram: 1, maiores: 1, maior: 1
+  };
+
+  // minúsculas e sem acento, mantendo o mesmo tamanho do texto (para destacar trechos)
+  function fold(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/[áàâãä]/g, 'a').replace(/[éèêë]/g, 'e').replace(/[íìîï]/g, 'i')
+      .replace(/[óòôõö]/g, 'o').replace(/[úùûü]/g, 'u').replace(/ç/g, 'c').replace(/ñ/g, 'n');
   }
-  function buscarIndice(idx, q, max) {
-    var tk = tokens(q);
-    if (!tk.length) return [];
-    var out = [];
-    for (var i = 0; i < idx.length; i++) {
-      var e = idx[i], sc = 0;
-      for (var j = 0; j < tk.length; j++) { if (e.s.indexOf(tk[j]) >= 0) sc++; }
-      if (sc) out.push({ e: e, sc: sc + (norm(e.t).indexOf(tk[0]) >= 0 ? 0.6 : 0) });
+  var stemCache = {};
+  function stem(t) {
+    if (Object.prototype.hasOwnProperty.call(stemCache, t)) return stemCache[t];
+    var s = t;
+    if (s.length > 4) {
+      if (/coes$/.test(s)) s = s.slice(0, -4) + 'cao';
+      else if (/soes$/.test(s)) s = s.slice(0, -4) + 'sao';
+      else if (/oes$/.test(s)) s = s.slice(0, -3) + 'ao';
+      else if (/ais$/.test(s)) s = s.slice(0, -3) + 'al';
+      else if (/eis$/.test(s)) s = s.slice(0, -3) + 'el';
     }
-    out.sort(function (a, b) { return b.sc - a.sc; });
-    return out.slice(0, max || 10).map(function (x) { return x.e; });
+    if (s.length > 5 && /(ores|eres)$/.test(s)) s = s.slice(0, -2);
+    if (s.length > 4 && /s$/.test(s) && !/ss$/.test(s)) s = s.slice(0, -1);
+    if (s.length > 6) {
+      if (/(ando|endo|indo)$/.test(s)) s = s.slice(0, -4);
+      else if (/(aram|eram|iram)$/.test(s)) s = s.slice(0, -4);
+      else if (/ou$/.test(s)) s = s.slice(0, -2);
+    }
+    stemCache[t] = s;
+    return s;
   }
-  function listaAchados(achados) {
-    return '<ul class="res">' + achados.slice(0, 10).map(function (e) {
-      return '<li><div class="kind">' + esc(e.k) + '</div><div class="t">' + esc(e.t) + '</div>' +
-        (e.x ? '<div class="x">' + esc(e.x.length > 260 ? e.x.slice(0, 260) + '…' : e.x) + '</div>' : '') +
-        (e.u ? '<a href="' + esc(e.u) + '" target="_blank" rel="noopener">abrir na fonte oficial</a>' : '') + '</li>';
-    }).join('') + '</ul>';
+  function stemFrase(s) {
+    return fold(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).map(stem).join(' ');
   }
-  function respostaLocal(q, d, achados) {
-    var nq = norm(q), partes = [];
-    if (/(salario|subsidio|ganha|ganham|remuneracao|verba|gabinete)/.test(nq)) {
-      var cargos = (d.sal.cargos || []).filter(function (c) {
-        var nc = norm(c.cargo);
-        var querVice = /vice/.test(nq);
-        if (/vereador/.test(nq) && /vereador/.test(nc)) return true;
-        if (/deputad/.test(nq) && /deputad/.test(nc)) return true;
-        if (/governador/.test(nq) && /governador/.test(nc)) return querVice ? /vice/.test(nc) : !/vice/.test(nc);
-        if (/prefeito/.test(nq) && /prefeito/.test(nc)) return querVice ? /vice/.test(nc) : !/vice/.test(nc);
+  function termosBusca(q) {
+    var fq = fold(q).replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!fq) return [];
+    var raw = fq.split(' ');
+    var tk = raw.filter(function (t) { return t.length > 1 && !STOP2[t]; });
+    if (!tk.length) tk = raw.filter(function (t) { return t.length > 1; });
+    var seen = {}, out = [];
+    tk.forEach(function (t) { if (!seen[t]) { seen[t] = 1; out.push(t); } });
+    return out;
+  }
+  var SIN_GRUPOS = [
+    ['salario', 'salarios', 'subsidio', 'subsidios', 'remuneracao', 'vencimento', 'ganha', 'ganham', 'ganhou', 'recebe', 'recebem', 'soldo'],
+    ['gasto', 'gastos', 'despesa', 'despesas', 'gastou', 'pagou', 'pago', 'pagos', 'empenhado', 'empenho', 'custo', 'custou', 'custa', 'dinheiro', 'valor', 'valores'],
+    ['emenda', 'emendas', 'convenio', 'convenios', 'repasse', 'repasses'],
+    ['diaria', 'diarias', 'viagem', 'viagens', 'deslocamento', 'deslocamentos'],
+    ['licitacao', 'licitacoes', 'edital', 'editais', 'contrato', 'contratos', 'contratacao', 'pregao', 'pregoes', 'concorrencia', 'obra', 'obras'],
+    ['proposicao', 'proposicoes', 'projeto', 'projetos', 'requerimento', 'requerimentos', 'indicacao', 'indicacoes', 'lei', 'leis', 'proposta', 'propostas', 'materia', 'materias'],
+    ['contato', 'contatos', 'email', 'emails', 'telefone', 'telefones', 'whatsapp', 'instagram', 'rede', 'redes', 'fone', 'ligar', 'falar'],
+    ['comissao', 'comissoes', 'presidente', 'preside', 'presidida'],
+    ['vereador', 'vereadores', 'vereadora', 'camara', 'municipal'],
+    ['deputado', 'deputados', 'deputada', 'deputadas', 'assembleia', 'aleto', 'estadual', 'estaduais'],
+    ['prefeito', 'prefeitura', 'palmas', 'municipio'],
+    ['governador', 'governo', 'estado', 'tocantins'],
+    ['eleicao', 'eleicoes', 'eleito', 'eleitos', 'eleita', 'eleitas', 'votacao', 'resultado']
+  ];
+  var SIN = {};
+  SIN_GRUPOS.forEach(function (g) { g.forEach(function (w) { SIN[w] = (SIN[w] || []).concat(g); }); });
+
+  function expandir(tks) {
+    var out = [], seen = {};
+    tks.forEach(function (t) {
+      var s = stem(t);
+      if (seen[s] && seen[s].w >= 1) return;
+      seen[s] = { s: s, w: 1, o: true, raw: t };
+      out.push(seen[s]);
+    });
+    tks.forEach(function (t) {
+      var g = SIN[t];
+      if (!g) return;
+      g.forEach(function (w) {
+        var s = stem(w);
+        if (seen[s]) return;
+        seen[s] = { s: s, w: 0.4, o: false, raw: w };
+        out.push(seen[s]);
+      });
+    });
+    return out;
+  }
+
+  function docBase(e) {
+    var tf = fold(e.t), gf = fold((e.tg || []).join(' '));
+    e.st = ' ' + stemFrase(tf) + ' ';
+    e.sg = ' ' + stemFrase(gf) + ' ';
+    e.sb = ' ' + stemFrase(e.x || '') + ' ';
+    e.f = ' ' + (tf + ' ' + gf + ' ' + fold(e.x || '')).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    return e;
+  }
+  function pontuar(e, termos, frase) {
+    var sc = 0, origOk = 0, origAll = 0, any = false, i;
+    for (i = 0; i < termos.length; i++) {
+      var t = termos[i], ts = t.s, best = 0;
+      if (t.o) origAll++;
+      if (e.st.indexOf(' ' + ts + ' ') >= 0) best = 9;
+      else if (ts.length >= 4 && e.st.indexOf(' ' + ts) >= 0) best = 4.5;
+      if (e.sg.indexOf(' ' + ts + ' ') >= 0) best = Math.max(best, 4);
+      else if (ts.length >= 4 && e.sg.indexOf(' ' + ts) >= 0) best = Math.max(best, 2);
+      if (e.sb.indexOf(' ' + ts + ' ') >= 0) best = Math.max(best, 2.2);
+      else if (ts.length >= 4 && e.sb.indexOf(' ' + ts) >= 0) best = Math.max(best, 1.0);
+      if (best) {
+        sc += best * t.w;
+        any = true;
+        if (t.o) origOk++;
+      }
+    }
+    if (!any) return null;
+    if (origAll) sc *= 0.55 + 0.45 * (origOk / origAll);
+    if (frase && frase.length >= 4 && e.f.indexOf(' ' + frase + ' ') >= 0) sc += 9;
+    return { sc: sc * (e.p || 1), ok: origOk };
+  }
+
+  // distância de edição simples (para "você quis dizer")
+  function dist(a, b) {
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 2) return 9;
+    var prev = [], i, j, cur;
+    for (j = 0; j <= lb; j++) prev[j] = j;
+    for (i = 1; i <= la; i++) {
+      cur = [i];
+      for (j = 1; j <= lb; j++) {
+        var cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      }
+      prev = cur;
+    }
+    return prev[lb];
+  }
+  function corrigir(ix, q) {
+    var tks = termosBusca(q);
+    if (!tks.length) return null;
+    var mapa = {}, mudou = false;
+    tks.forEach(function (t) {
+      if (t.length < 5 || /\d/.test(t)) { mapa[t] = t; return; }
+      var lim = t.length >= 8 ? 2 : 1, best = null, bd = lim + 1;
+      for (var i = 0; i < ix.vocab.length; i++) {
+        var v = ix.vocab[i];
+        if (v.f === t || Math.abs(v.f.length - t.length) > lim) continue;
+        if (lim === 1 && v.f.charAt(0) !== t.charAt(0)) continue;
+        var dd = dist(t, v.f);
+        if (dd > 0 && dd < bd) { bd = dd; best = v.f; }
+      }
+      mapa[t] = best || t;
+      if (best) mudou = true;
+    });
+    if (!mudou) return null;
+    var out = fold(q);
+    Object.keys(mapa).forEach(function (t) {
+      if (mapa[t] !== t) out = out.replace(new RegExp('\\b' + t + '\\b', 'g'), mapa[t]);
+    });
+    return out;
+  }
+
+  var CATS = ['Câmara de Palmas', 'Assembleia do TO', 'Emendas', 'Despesas', 'Diárias', 'Licitações', 'Salários e folha', 'Contatos e comissões', 'Eleitos 2026', 'Guia', 'Seções do site'];
+  var ROTA_NOMES = {
+    inicio: 'Início', camara: 'Câmara de Palmas', aleto: 'Assembleia do TO', 'emendas-to': 'Emendas para o TO',
+    'emendas-palmas': 'Emendas para Palmas', estado: 'Governo do TO', palmas: 'Prefeitura de Palmas',
+    promessas: 'Promessas e fórum', salarios: 'Salários e verbas', buscar: 'Buscar', fontes: 'Fontes e método'
+  };
+  var CAT_COR = {
+    'Câmara de Palmas': 'k-l', 'Assembleia do TO': 'k-h', 'Emendas': 'k-b', 'Despesas': 'k-c', 'Diárias': 'k-h',
+    'Licitações': 'k-l', 'Salários e folha': 'k-c', 'Contatos e comissões': 'k-l', 'Eleitos 2026': 'k-b', 'Guia': 'k-o', 'Seções do site': 'k-o'
+  };
+  function nomeRota(r) { return ROTA_NOMES[r] || 'Início'; }
+  function limpaNome(s) { return fold(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+  function construirIndice(d) {
+    var itens = [], sug = [], vocab = {}, cats = {}, vistos = {};
+    function add(c, k, t, x, u, r, tg, dt, p) {
+      var e = { c: c, k: k, t: t || '', x: x || '', u: u || '', r: r || '', tg: (tg || []).concat([k, c]), dt: dt || '', p: p || 1 };
+      itens.push(e);
+      cats[c] = (cats[c] || 0) + 1;
+      return e;
+    }
+    function suger(label, tipo, q) {
+      label = String(label || '').replace(/\s+/g, ' ').trim();
+      var f = limpaNome(label);
+      if (!f || seenSug[f]) return;
+      seenSug[f] = 1;
+      sug.push({ l: label, t: tipo, q: q || label, f: f });
+      f.split(' ').forEach(function (w) {
+        if (w.length < 4 || STOP2[w]) return;
+        vocab[w] = (vocab[w] || 0) + 1;
+        var sw = stem(w);
+        if (sw.length >= 4 && sw !== w) vocab[sw] = (vocab[sw] || 0) + 1;
+      });
+    }
+    var seenSug = {};
+
+    // proposições
+    (d.cam.itens || []).forEach(function (x) {
+      add('Câmara de Palmas', x.tipo, x.tipo + ' nº ' + x.numero + '/' + x.ano + (x.autores && x.autores.length ? ' — ' + x.autores.join(', ') : ''),
+        (x.situacao ? 'Situação: ' + x.situacao + '. ' : '') + (x.ementa || ''),
+        x.link, 'camara', [x.grupo, String(x.ano), x.numero, x.tipo, (x.autores || []).join(' '), 'vereador camara palmas proposicao proposicoes'], x.data, 1);
+    });
+    (d.al.itens || []).forEach(function (x) {
+      add('Assembleia do TO', x.tipo, x.tipo + ' nº ' + x.numero + '/' + x.ano + (x.autores && x.autores.length ? ' — ' + x.autores.join(', ') : ''),
+        (x.situacao ? 'Situação: ' + x.situacao + '. ' : '') + (x.ementa || ''),
+        x.link, 'aleto', [x.grupo, String(x.ano), x.numero, x.tipo, (x.autores || []).join(' '), 'deputado assembleia aleto proposicao proposicoes'], x.data, 1);
+    });
+    // emendas
+    (d.te.itens || []).forEach(function (x) {
+      add('Emendas', 'Emenda federal para o TO', x.autor + ' — ' + x.funcao + ' (' + x.ano + ')',
+        (x.acao || '') + '. Tipo: ' + (x.tipo || 'não informado') + '. Localidade: ' + (x.localidade || 'não informada') +
+        '. Empenhado ' + brl(x.empenhado) + ', pago ' + brl(x.pago) + '.',
+        x.fonte, 'emendas-to',
+        [String(x.ano), x.tipo, x.funcao, x.subfuncao || '', x.localidade || '', x.programa || '', x.codigo || '', x.autor, 'emenda federal tocantins'], String(x.ano), 1);
+    });
+    (d.pe.itens || []).forEach(function (x) {
+      add('Emendas', 'Emenda para Palmas', (x.autoria || 'Sem autoria') + ' — ' + (x.objeto || 'objeto não informado'),
+        'Esfera ' + (x.esfera || 'não informada') + ', ano ' + x.ano + '. Previsto ' + brl(x.previsto) + ', recebido ' + brl(x.realizado) +
+        '. ' + (x.funcao || '') + '. Status: ' + (x.status || 'não informado') + (x.localidade ? '. Localidade: ' + x.localidade : '') +
+        (x.responsavel ? '. Responsável: ' + x.responsavel : '') + '.',
+        x.link || '', 'emendas-palmas',
+        [String(x.ano), x.esfera || '', x.tipo || '', x.funcao || '', x.partido || '', x.localidade || '', x.autoria || '', x.status || '', 'emenda palmas prefeitura'], String(x.ano), 1);
+    });
+    // despesas
+    (d.td.maiores || []).forEach(function (x) {
+      add('Despesas', 'Despesa do Estado', x.orgao + ' — ' + x.favorecido,
+        (x.historico || '') + ' (' + dataBR(x.data) + '). Empenhado ' + brl(x.empenhado) + ', liquidado ' + brl(x.liquidado) + ', pago ' + brl(x.pago) + '.',
+        x.fonte || 'https://transparencia.to.gov.br/', 'estado',
+        [x.orgao, x.favorecido, x.funcao || '', x.empenho || '', x.data || '', 'despesa gasto estado governo tocantins favorecido fornecedor'], x.data, 1);
+    });
+    (d.pd.maiores || []).forEach(function (x) {
+      add('Despesas', 'Despesa da Prefeitura', x.orgao + ' — ' + x.fornecedor,
+        (x.descricao || '') + ' (' + dataBR(x.data) + ', ' + (x.movimento || 'movimento') + (x.empenho ? ', empenho ' + x.empenho : '') + '). Valor ' + brl(x.valor) + '.',
+        x.fonte || 'https://acessoainformacao.palmas.to.gov.br/cidadao/transparencia/sgdespesas', 'palmas',
+        [x.orgao, x.fornecedor, x.descricao || '', x.movimento || '', x.data || '', 'despesa gasto prefeitura palmas fornecedor'], x.data, 1);
+    });
+    // diárias
+    (d.tdia.maiores || []).forEach(function (x) {
+      add('Diárias', 'Diária do Estado', x.orgao + ' — ' + (x.destino || 'destino não informado'),
+        (x.motivo || '') + '. Período ' + dataBR(x.inicio) + ' a ' + dataBR(x.fim) + '. Valor ' + brl(x.valor) + '.',
+        x.fonte || 'https://transparencia.to.gov.br/', 'estado',
+        [x.orgao, x.destino || '', x.motivo || '', x.inicio || '', 'diaria viagem estado governo'], x.inicio || '', 1);
+    });
+    (d.pdia.maiores || []).forEach(function (x) {
+      add('Diárias', 'Diária da Prefeitura', x.orgao + ' — ' + (x.favorecido || x.destino || 'sem nome'),
+        (x.descricao || 'motivo não informado') + (x.destino ? '. Destino: ' + x.destino : '') +
+        (x.inicio ? '. Período ' + dataBR(x.inicio) + ' a ' + dataBR(x.fim) : '') + '. Valor ' + brl(x.valor) + '.',
+        x.fonte || 'https://acessoainformacao.palmas.to.gov.br/cidadao/transparencia/sgdiarias', 'palmas',
+        [x.orgao, x.favorecido || '', x.destino || '', x.descricao || '', 'diaria viagem prefeitura palmas'], x.inicio || '', 1);
+    });
+    // licitações
+    (d.tl.itens || []).forEach(function (x) {
+      add('Licitações', 'Licitação do Estado', (x.numero || '') + ' — ' + (x.orgao || ''),
+        (x.objeto || '') + '. Modalidade: ' + (x.modalidade || 'não informada') + '. Situação: ' + (x.situacao || 'não informada') +
+        '. Abertura: ' + dataBR(x.abertura) + '. Valor estimado ' + brl(x.estimado) + ', homologado ' + brl(x.homologado) +
+        (x.fornecedor ? '. Fornecedor: ' + x.fornecedor : '') + '.',
+        x.fonte || 'https://pncp.gov.br/', 'estado',
+        [x.numero || '', x.orgao || '', x.modalidade || '', x.objeto || '', x.situacao || '', x.fornecedor || '', (x.abertura || '').slice(0, 4), 'licitacao edital contrato obra estado governo tocantins pncp fornecedor'], x.abertura || '', 1);
+    });
+    (d.pl.itens || []).forEach(function (x) {
+      add('Licitações', 'Licitação da Prefeitura', (x.numero || '') + ' — ' + (x.orgao || ''),
+        (x.objeto || '') + '. Modalidade: ' + (x.modalidade || 'não informada') + '. Situação: ' + (x.situacao || 'não informada') +
+        '. Data: ' + dataBR(x.data) + '. Valor ' + brl(x.valor) + (x.homologado ? ', homologado ' + brl(x.homologado) : '') + '.',
+        x.fonte || 'https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sglicitacoes', 'palmas',
+        [x.numero || '', x.orgao || '', x.modalidade || '', x.objeto || '', x.situacao || '', (x.data || '').slice(0, 4), 'licitacao edital contrato obra prefeitura palmas fornecedor'], x.data || '', 1);
+    });
+    // salários e folha
+    (d.sal.cargos || []).forEach(function (x) {
+      add('Salários e folha', 'Salário e verba', x.cargo + ' — ' + x.nome,
+        (x.subsidio != null ? 'Subsídio ' + brl(x.subsidio) + ' por mês (' + x.base + '). ' : 'Subsídio não localizado. ') + (x.gabinete || ''),
+        x.fonte || '', 'salarios',
+        [x.cargo, x.nome, x.partido || '', x.base || '', x.gabinete || '', 'salario subsidio remuneracao verba gabinete'], '', 1.08);
+    });
+    if (d.folha && d.folha.totais) {
+      var fl = d.folha, rot = (fl.periodo && fl.periodo.rotulo) || '';
+      add('Salários e folha', 'Folha da Câmara', 'Folha de pagamento da Câmara de Palmas — ' + rot,
+        'Bruto ' + brl(fl.totais.folha_normal_bruto) + ' para ' + n(fl.totais.pessoas) + ' pessoas. Equipe dos gabinetes: ' + brl(fl.totais.gabinetes_bruto) +
+        ' em ' + n(fl.totais.gabinetes_pessoas) + ' pessoas. Subsídio base do vereador: ' + brl(fl.totais.vereador_base) + '.',
+        fl.fonte || '', 'salarios', ['folha pagamento camara palmas servidores gabinetes', rot], '', 1.15);
+      (fl.vereadores || []).forEach(function (x) {
+        add('Salários e folha', 'Folha da Câmara (vereador)', 'Folha da Câmara — ' + x.nome,
+          'Bruto ' + brl(x.bruto) + ', líquido ' + brl(x.liquido) + '. Situação: ' + (x.situacao || 'não informada') + '. Mês: ' + rot + '.',
+          fl.fonte || '', 'salarios', [x.nome, 'folha pagamento vereador camara palmas salario subsidio', rot], '', 1.05);
+      });
+      (fl.gabinetes || []).forEach(function (x) {
+        add('Salários e folha', 'Equipe de gabinete', 'Gabinete ' + x.gabinete + ' — equipe',
+          n(x.pessoas) + ' pessoas, bruto ' + brl(x.bruto) + ' no mês. Cargo mais comum: ' + (x.cargo_maior || 'não informado') + '. Mês: ' + rot + '.',
+          fl.fonte || '', 'salarios', [x.gabinete, 'gabinete equipe assessoria folha camara palmas', rot], '', 1);
+      });
+      (fl.itens || []).forEach(function (x) {
+        add('Salários e folha', 'Servidor da Câmara', x.nome + ' — ' + x.cargo,
+          'Lotação: ' + (x.lotacao || 'não informada') + '. Vínculo: ' + (x.vinculo || 'não informado') + '. Situação: ' + (x.situacao || 'não informada') +
+          '. Bruto ' + brl(x.bruto) + ', líquido ' + brl(x.liquido) + '. Mês: ' + rot + '.',
+          fl.fonte || '', 'salarios', [x.nome, x.cargo, x.lotacao || '', x.vinculo || '', 'folha servidor camara palmas salario'], '', 0.95);
+      });
+    }
+    // contatos, comissões, temas, eleitos e guias (Quem Resolve?)
+    var parls = [];
+    if (d.qr) {
+      [['Vereador(a) de Palmas', 'Vereador(a)', 'Câmara de Palmas', 'camara', d.qr.vereadores_palmas],
+       ['Deputado(a) estadual do TO', 'Deputado(a) estadual', 'Assembleia do TO', 'aleto', d.qr.deputados_estaduais],
+       ['Deputado(a) federal do TO', 'Deputado(a) federal', 'Câmara dos Deputados', 'aleto', d.qr.deputados_federais]].forEach(function (cfg) {
+        var sec = cfg[4] || {};
+        (sec.parlamentares || []).forEach(function (p) {
+          var cont = [];
+          if ((p.emails || []).length) cont.push('E-mail: ' + p.emails.join(', '));
+          if ((p.telefones || []).length) cont.push('Telefone: ' + p.telefones.join(', '));
+          if (p.whatsapp) cont.push('WhatsApp: ' + p.whatsapp);
+          (p.redes || []).forEach(function (r) { cont.push(r.tipo + ' ' + r.usuario); });
+          add('Contatos e comissões', cfg[0], p.nome + (p.partido ? ' (' + p.partido + ')' : '') + ' — ' + cfg[2],
+            ((p.comissoes || []).length ? (p.cargo_comissao ? p.cargo_comissao + ': ' : '') + p.comissoes.join('; ') + '. ' : 'Comissões não informadas. ') +
+            (cont.length ? cont.join('. ') + '.' : 'Contato não informado.'),
+            p.perfil_oficial || sec.url, cfg[3],
+            [p.nome, p.partido || '', (p.comissoes || []).join(' '), (p.redes || []).map(function (r) { return r.usuario; }).join(' '),
+              'contato comissao email telefone whatsapp instagram presidente ' + cfg[1]], '', 1.15);
+          parls.push({ nome: p.nome, partido: p.partido || '', cargo: cfg[0], tipo: cfg[1], casa: cfg[2], rota: cfg[3], p: p, fonte: sec.url });
+          suger(p.nome, cfg[1], p.nome);
+        });
+        (sec.temas || []).forEach(function (t) {
+          add('Contatos e comissões', 'Tema', 'Tema ' + t.tema + ' — ' + cfg[2],
+            'Comissões: ' + ((t.comissoes || []).join('; ') || 'não informadas') + '. Quem preside hoje: ' + (t.presidente || 'não informado') +
+            (t.disputado ? '. Tema disputado.' : '.') + ' Fonte: Quem Resolve?.',
+            sec.url, cfg[3], [t.tema, (t.comissoes || []).join(' '), t.presidente || '', 'comissao tema quem cuida ' + cfg[2]], '', 1.05);
+        });
+      });
+      [].concat(d.qr.vereadores_palmas ? d.qr.vereadores_palmas.temas || [] : [], d.qr.deputados_estaduais ? d.qr.deputados_estaduais.temas || [] : []).forEach(function (t) {
+        suger(t.tema, 'Tema', t.tema);
+      });
+      var e26 = d.qr.eleitos_2026;
+      if (e26) {
+        function addEleito(nome, partido, cargo, sit, url) {
+          add('Eleitos 2026', 'Eleito em 2026', nome + (partido ? ' (' + partido + ')' : '') + ' — ' + cargo + ' eleito(a) em 2026',
+            (sit ? 'Situação: ' + sit + '. ' : '') + 'Resultado oficial do TSE repassado pelo Quem Resolve?.',
+            url || e26.url, 'aleto', [nome, partido || '', cargo, 'eleito 2026 eleicao governador senador deputado', sit || ''], '', 1.08);
+          suger(nome, 'Eleito(a) em 2026', nome);
+        }
+        if (e26.governador) addEleito(e26.governador.nome, e26.governador.partido, 'Governador', 'eleito em 2026' + (e26.vice ? '; vice: ' + e26.vice : ''), e26.governador.contato_hoje);
+        (e26.senadores || []).forEach(function (x) { addEleito(x.nome, x.partido, 'Senador', x.situacao || 'eleito em 2026', x.contato_hoje); });
+        (e26.deputados_estaduais || []).forEach(function (x) { addEleito(x.nome, x.partido, 'Deputado estadual', x.situacao || 'eleito em 2026', x.contato_hoje); });
+        (e26.deputados_federais || []).forEach(function (x) { addEleito(x.nome, x.partido, 'Deputado federal', x.situacao || 'eleito em 2026', x.contato_hoje); });
+      }
+      (d.qr.entenda || []).forEach(function (x) {
+        add('Guia', 'Guia — Quem Resolve?', x.titulo, x.descricao || '', x.url, '', ['entenda guia como funciona direitos ' + (x.titulo || '')], '', 1);
+      });
+    }
+    // pessoas dos portais oficiais (para sugestões)
+    (d.cam.vereadores || []).forEach(function (v) { suger(v.nome, 'Vereador(a)', v.nome); });
+    (d.al.deputados || []).forEach(function (v) { suger(v.nome, 'Deputado(a) estadual', v.nome); });
+    (d.td.por_orgao || []).slice(0, 12).forEach(function (x) { suger(x.orgao, 'Órgão do Estado', x.orgao); });
+    (d.pd.por_orgao || []).slice(0, 12).forEach(function (x) { suger(x.orgao, 'Órgão de Palmas', x.orgao); });
+    (d.td.top_favorecidos || []).slice(0, 8).forEach(function (x) { if (!/folha de pagamento/i.test(x.nome)) suger(x.nome, 'Favorecido do Estado', x.nome); });
+    (d.pd.top_fornecedores || []).slice(0, 8).forEach(function (x) { suger(x.nome, 'Fornecedor de Palmas', x.nome); });
+    // seções do site
+    var SECOES = [
+      ['inicio', 'Início — busca e visão geral', 'Busca em todos os dados, divisão das proposições por grupo, visão geral e números do dia.', 'inicio busca começo visão geral números resumo'],
+      ['camara', 'Câmara de Palmas — vereadores e proposições', 'Proposições de 2025–2026, vereadores, comissões, contatos, redes e temas; SAPL 2022–2024.', 'camara de palmas vereadores proposições comissões contatos'],
+      ['aleto', 'Assembleia do TO — deputados e proposições', 'Deputados estaduais, proposições, comissões, contatos, redes, deputados federais do TO e eleitos de 2026.', 'assembleia aleto deputados estaduais federais eleitos'],
+      ['emendas-to', 'Emendas para o Tocantins', 'Emendas parlamentares federais destinadas ao TO, por autor, área, tipo e valores.', 'emendas tocantins federais'],
+      ['emendas-palmas', 'Emendas para Palmas', 'Emendas recebidas pela Prefeitura de Palmas.', 'emendas palmas prefeitura'],
+      ['estado', 'Governo do TO — despesas, diárias e licitações', 'Despesas de 2026 por órgão, área e fornecedor; diárias; licitações do Estado.', 'governo estado tocantins despesas diárias licitações'],
+      ['palmas', 'Prefeitura de Palmas — despesas, diárias e licitações', 'Despesas, diárias e licitações da Prefeitura de Palmas.', 'prefeitura palmas despesas diárias licitações'],
+      ['promessas', 'Promessas e fórum', 'O que cada vereador e deputado propôs e a situação oficial; fórum de recados.', 'promessas fórum recados propostas'],
+      ['salarios', 'Salários e verbas', 'Subsídios de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara; verba de gabinete.', 'salários verbas subsídios folha gabinete'],
+      ['fontes', 'Fontes e método', 'Fontes, limites, regra da coleta e canal de correção.', 'fontes método limites correção erro']
+    ];
+    SECOES.forEach(function (s) {
+      add('Seções do site', 'Seção do site', s[1], s[2], '', s[0], [s[3], 'aba página seção abrir'], '', 0.85);
+    });
+    // sugestões prontas
+    [['salário governador', 'Sugestão'], ['salário vereador', 'Sugestão'], ['emendas para Palmas', 'Sugestão'],
+     ['emendas federais para o TO', 'Sugestão'], ['diárias do Estado', 'Sugestão'], ['maiores despesas do Estado', 'Sugestão'],
+     ['licitações do Estado', 'Sugestão'], ['proposições da Câmara', 'Sugestão'], ['comissões dos vereadores', 'Sugestão'],
+     ['eleitos em 2026', 'Sugestão'], ['folha da Câmara', 'Sugestão'], ['quem são os deputados federais do TO', 'Sugestão']
+    ].forEach(function (p) { suger(p[0], p[1], p[0]); });
+
+    itens.forEach(docBase);
+    var vocabArr = Object.keys(vocab).map(function (k) { return { f: k, c: vocab[k] }; });
+    vocabArr.sort(function (a, b) { return b.c - a.c; });
+    return {
+      itens: itens, cats: cats, catOrdem: CATS.filter(function (c) { return cats[c]; }),
+      sug: sug, vocab: vocabArr.slice(0, 5000), parls: parls, d: d, guias: (d.qr && d.qr.entenda) || []
+    };
+  }
+  function carregarIndice() {
+    if (BUSCA.p) return BUSCA.p;
+    BUSCA.p = carregarResumo().then(function (d) {
+      BUSCA.idx = construirIndice(d);
+      return BUSCA.idx;
+    });
+    return BUSCA.p;
+  }
+  function buscarNoIndice(ix, q) {
+    var tks = termosBusca(q);
+    if (!tks.length) return { q: q, tks: [], termos: [], stems: [], total: 0, hits: [] };
+    var termos = expandir(tks);
+    var stems = termos.filter(function (t) { return t.o; }).map(function (t) { return t.s; });
+    var frase = fold(q).replace(/[^a-z0-9]+/g, ' ').trim();
+    var nOrig = 0, j;
+    for (j = 0; j < termos.length; j++) { if (termos[j].o) nOrig++; }
+    if (nOrig < 2) frase = '';
+    var todos = [], i, rr;
+    for (i = 0; i < ix.itens.length; i++) {
+      rr = pontuar(ix.itens[i], termos, frase);
+      if (rr) todos.push({ e: ix.itens[i], sc: rr.sc, ok: rr.ok });
+    }
+    var origAll = 0;
+    for (i = 0; i < termos.length; i++) { if (termos[i].o) origAll++; }
+    var need = origAll <= 2 ? origAll : origAll - 1;
+    if (need < 1) need = 1;
+    var hits = [];
+    while (need >= 1) {
+      hits = todos.filter(function (h) { return h.ok >= need; });
+      if (hits.length) break;
+      need--;
+    }
+    if (!hits.length) hits = todos;
+    hits.sort(function (a, b) {
+      if (b.sc !== a.sc) return b.sc - a.sc;
+      return (b.e.dt || '') > (a.e.dt || '') ? 1 : (b.e.dt || '') < (a.e.dt || '') ? -1 : 0;
+    });
+    return { q: q, tks: tks, termos: termos, stems: stems, total: hits.length, hits: hits };
+  }
+
+  // --------------------------------------------------- exibição dos resultados
+  function realcar(txt, stems) {
+    txt = String(txt == null ? '' : txt);
+    if (!stems || !stems.length) return esc(txt);
+    var f = fold(txt), re = /[a-z0-9]+/g, m, last = 0, out = '';
+    while ((m = re.exec(f))) {
+      var w = stem(m[0]);
+      var hit = stems.some(function (s) { return w === s || (s.length >= 4 && w.indexOf(s) === 0); });
+      if (hit) {
+        out += esc(txt.slice(last, m.index)) + '<mark>' + esc(txt.slice(m.index, m.index + m[0].length)) + '</mark>';
+        last = m.index + m[0].length;
+      }
+    }
+    return out + esc(txt.slice(last));
+  }
+  function trechoDe(e, r) {
+    var x = e.x || '';
+    if (!x) return '';
+    var f = fold(x), pos = -1;
+    r.tks.forEach(function (t) {
+      if (t.length < 3) return;
+      var re = new RegExp('(^|[^a-z0-9])' + t.replace(/[^a-z0-9]/g, '') + '[a-z0-9]*', 'g');
+      var m = re.exec(f);
+      if (m) {
+        var p = m.index + m[1].length;
+        if (pos < 0 || p < pos) pos = p;
+      }
+    });
+    var ini = 0, fim = x.length;
+    if (pos >= 0) {
+      ini = Math.max(0, pos - 80);
+      if (ini > 0) { var sp = f.indexOf(' ', ini); if (sp >= 0 && sp < pos) ini = sp + 1; }
+      fim = Math.min(x.length, pos + 200);
+      if (fim < x.length) { var sp2 = f.lastIndexOf(' ', fim); if (sp2 > pos) fim = sp2; }
+    } else {
+      fim = Math.min(x.length, 240);
+      if (fim < x.length) { var sp3 = f.lastIndexOf(' ', fim); if (sp3 > 0) fim = sp3; }
+    }
+    var pedaco = x.slice(ini, fim);
+    return (ini > 0 ? '… ' : '') + realcar(pedaco, r.stems) + (fim < x.length ? ' …' : '');
+  }
+  function htmlHit(e, r) {
+    var links = [];
+    if (e.u) links.push('<a href="' + esc(e.u) + '" target="_blank" rel="noopener">abrir na fonte oficial</a>');
+    if (e.r) links.push('<a href="#' + esc(e.r) + '">ver na aba ' + esc(nomeRota(e.r)) + '</a>');
+    return '<li class="hit"><div class="hit-top"><span class="badge ' + (CAT_COR[e.c] || 'k-o') + '">' + esc(e.k) + '</span></div>' +
+      '<div class="hit-t">' + realcar(e.t, r.stems) + '</div>' +
+      (e.x ? '<div class="hit-x">' + trechoDe(e, r) + '</div>' : '') +
+      (links.length ? '<div class="hit-links">' + links.join(' · ') + '</div>' : '') + '</li>';
+  }
+
+  // --------------------------------------------------- respostas rápidas e recomendações
+  function linha(rot, valor, det) {
+    return '<div class="resp-l"><span class="rl">' + esc(rot) + '</span><div class="rv"><b>' + valor + '</b>' +
+      (det ? '<span class="rd">' + det + '</span>' : '') + '</div></div>';
+  }
+  function cardResposta(titulo, linhas, fonteHtml) {
+    return '<div class="resp"><h3>' + titulo + '</h3><div class="resp-linhas">' + linhas.join('') + '</div>' +
+      (fonteHtml ? '<p class="fonte">' + fonteHtml + '</p>' : '') + '</div>';
+  }
+  function gruposTxt(grupos) {
+    return (grupos || []).filter(function (g) { return g.qtd; }).map(function (g) {
+      return esc(String(g.grupo).split(' (')[0]) + ': ' + n(g.qtd);
+    }).join(' · ');
+  }
+  function acharPessoa(ix, q) {
+    var toks = termosBusca(q), fq = ' ' + fold(q).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    if (!toks.length || !ix.parls.length) return null;
+    var cargoToks = { deputado: 1, deputada: 1, vereador: 1, vereadora: 1, professor: 1, professora: 1, dr: 1, dra: 1, pastor: 1, pastora: 1, senador: 1, senadora: 1 };
+    var uteis = toks.filter(function (t) { return !cargoToks[t]; });
+    var melhor = null, msc = 0;
+    ix.parls.forEach(function (x) {
+      var nt = limpaNome(x.nome).split(' ').filter(function (t) { return t.length > 1 && !STOP2[t] && !cargoToks[t]; });
+      if (!nt.length) return;
+      if (nt.length === 1 && (nt[0] === 'folha' || nt[0].length < 4)) return;
+      var hits = nt.filter(function (t) {
+        return toks.indexOf(t) >= 0 || toks.some(function (u) { return u.length >= 4 && (t.indexOf(u) === 0 || u.indexOf(t) === 0); });
+      });
+      if (!hits.length) return;
+      if (!(hits.length === nt.length || hits.length >= 2 || uteis.length <= 2)) return;
+      var sc = hits.length / nt.length + (fq.indexOf(' ' + nt.join(' ') + ' ') >= 0 ? 1.2 : 0) + (hits.length === nt.length ? 1 : 0) + hits.length * 0.1;
+      if (sc > msc) { msc = sc; melhor = x; }
+    });
+    return melhor;
+  }
+  function cardPessoa(p, d) {
+    var linhas = [], cont = [];
+    var pc = limpaNome(p.nome);
+    var total = null, grupos = null, email = '', link = '';
+    if (p.rota === 'camara') {
+      var v = (d.cam.vereadores || []).filter(function (x) { return limpaNome(x.nome) === pc; })[0];
+      if (v) { total = v.total; grupos = v.por_grupo; email = v.email || ''; link = v.link || ''; }
+    } else if (p.cargo === 'Deputado(a) estadual do TO') {
+      var dep = (d.al.deputados || []).filter(function (x) { return limpaNome(x.nome) === pc; })[0];
+      if (dep) { total = dep.total; grupos = dep.por_grupo; email = dep.email || ''; link = dep.link || ''; }
+    }
+    linhas.push(linha('Quem é', esc(p.nome) + (p.partido ? ' <span class="pill">' + esc(p.partido) + '</span>' : ''), esc(p.cargo) + ' · ' + esc(p.casa)));
+    if (total != null) linhas.push(linha('Proposições 2025–2026', n(total), gruposTxt(Object.keys(grupos || {}).map(function (g) { return { grupo: g, qtd: grupos[g] }; }))));
+    linhas.push(linha('Comissões', esc((p.p.comissoes || []).join('; ') || 'não informadas'),
+      p.p.cargo_comissao ? 'Cargo: ' + esc(p.p.cargo_comissao) : ''));
+    (p.p.emails || []).forEach(function (e) { cont.push('<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>'); });
+    (p.p.telefones || []).forEach(function (t) { cont.push(esc(t)); });
+    if (p.p.whatsapp) cont.push('<a href="' + esc(p.p.whatsapp) + '" target="_blank" rel="noopener">WhatsApp</a>');
+    (p.p.redes || []).forEach(function (r) { cont.push('<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.tipo) + ' ' + esc(r.usuario) + '</a>'); });
+    if (email && fold(cont.join(' ')).indexOf(fold(email)) < 0) cont.push('<a href="mailto:' + esc(email) + '">' + esc(email) + '</a>');
+    linhas.push(linha('Contato', cont.join(' · ') || 'não informado', ''));
+    var fontes = [];
+    var perfil = p.p.perfil_oficial || link;
+    if (perfil) fontes.push('<a href="' + esc(perfil) + '" target="_blank" rel="noopener">perfil oficial</a>');
+    fontes.push('<a href="#' + p.rota + '">ver na aba ' + esc(nomeRota(p.rota)) + '</a>');
+    fontes.push('Fonte: Quem Resolve? e portal oficial da casa.');
+    return cardResposta(esc(p.nome) + ' — ' + esc(p.cargo), linhas, fontes.join(' · '));
+  }
+  function montarRespostas(ix, r, d, qq) {
+    if (!r || !r.tks || !r.tks.length) return { html: '', pessoa: null };
+    var fq = fold(qq || r.q);
+    var cards = [], pessoa = acharPessoa(ix, qq || r.q);
+    function addCard(html) { if (html && cards.length < 3) cards.push(html); }
+    function rotaLink(rota, txt) { return '<a href="#' + rota + '">' + (txt || 'ver na aba ' + nomeRota(rota)) + '</a>'; }
+    var pq = /palmas|prefeitura|municipal/.test(fq);
+    var tq = /\bto\b|tocantins|estado|estadual|governo|federal/.test(fq);
+
+    if (pessoa) addCard(cardPessoa(pessoa, d));
+
+    // tema -> quem cuida nas comissões
+    if (d.qr && !pessoa) {
+      var temas = [];
+      [['Câmara de Palmas', 'camara', d.qr.vereadores_palmas], ['Assembleia do TO', 'aleto', d.qr.deputados_estaduais], ['Câmara dos Deputados', 'aleto', d.qr.deputados_federais]].forEach(function (par) {
+        var sec = par[2] || {};
+        (sec.temas || []).forEach(function (t) {
+          var palavras = fold(t.tema).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4 && !STOP2[w]; });
+          var bate = palavras.some(function (w) { return r.tks.some(function (q) { return q === w || (q.length >= 4 && (w.indexOf(q) === 0 || q.indexOf(w) === 0)); }); });
+          if (bate) temas.push({ casa: par[0], t: t });
+        });
+      });
+      if (temas.length) {
+        var tl = temas.map(function (x) {
+          return linha(x.casa + ' — ' + x.t.tema, esc((x.t.comissoes || []).join('; ') || 'comissão não informada'),
+            'Quem preside hoje: ' + esc(x.t.presidente || 'não informado') + (x.t.disputado ? ' · tema disputado' : ''));
+        });
+        addCard(cardResposta('Quem cuida desse tema nas comissões', tl,
+          'Fonte: Quem Resolve?, a partir dos portais oficiais. Fazer parte da comissão quer dizer decidir sobre o assunto; não significa apoiar a sua causa.'));
+      }
+    }
+
+    // salário e verba
+    if (/(salario|subsidio|remuneracao|ganha|ganham|ganhou|recebe|recebem|soldo|quanto custa|verba)/.test(fq) && !pessoa) {
+      var querVice = /vice/.test(fq);
+      var cs = (d.sal.cargos || []).filter(function (c) {
+        var nc = fold(c.cargo);
+        if (fold(c.nome).length > 5 && fq.indexOf(fold(c.nome)) >= 0) return true;
+        if (/governador/.test(nc)) return /governador/.test(fq) && /vice/.test(nc) === querVice;
+        if (/prefeito/.test(nc)) return /prefeito/.test(fq) && /vice/.test(nc) === querVice;
+        if (/vereador/.test(nc)) return /vereador/.test(fq);
+        if (/deputad/.test(nc)) return /deputad/.test(fq) && /federal/.test(nc) === /federal/.test(fq);
         return false;
       });
-      if (cargos.length) {
-        partes.push('<p>Salário e verba (valores fixados em lei ou decreto):</p><ul>' + cargos.map(function (c) {
-          return '<li><strong>' + esc(c.cargo) + '</strong> — ' + esc(c.nome) + (c.partido ? ' (' + esc(c.partido) + ')' : '') + ': ' +
-            (c.subsidio != null ? '<strong>' + brl(c.subsidio) + ' por mês</strong> (' + esc(c.base) + ')' : 'subsídio não localizado pelo site') +
-            '. ' + esc(c.gabinete) + ' <a href="' + esc(c.fonte) + '" target="_blank" rel="noopener">fonte</a></li>';
-        }).join('') + '</ul>');
-      }
-    }
-    if (/emenda/.test(nq)) {
-      if (/palmas/.test(nq)) partes.push('<p>Emendas para Palmas: <strong>' + n(d.pe.totais.qtd) + '</strong> emendas cadastradas; previsto ' + brl(d.pe.totais.previsto) + '; recebido ' + brl(d.pe.totais.realizado) + '.</p>');
-      if (/tocantins|\bto\b|estado/.test(nq)) partes.push('<p>Emendas federais para o Tocantins: <strong>' + n(d.te.totais.qtd) + '</strong> emendas; empenhado ' + brl(d.te.totais.empenhado) + '; pago ' + brl(d.te.totais.pago) + '.</p>');
-    }
-    if (/(despesa|gasto|gastou|empenhado)/.test(nq)) {
-      if (/palmas|prefeitura/.test(nq)) partes.push('<p>Despesas da Prefeitura de Palmas: ' + n(d.pd.totais.qtd) + ' movimentos; empenhado ' + brl(d.pd.totais.empenhado) + '; pago ' + brl(d.pd.totais.pago) + '.</p>');
-      if (/tocantins|estado|governo/.test(nq)) partes.push('<p>Despesas do Governo do Tocantins em 2026: ' + n(d.td.totais.qtd) + ' lançamentos; empenhado ' + brl(d.td.totais.empenhado) + '; pago ' + brl(d.td.totais.pago) + '.</p>');
-    }
-    if (achados && achados.length) {
-      partes.push('<p>Também encontrei ' + achados.length + ' trecho(s) com essas palavras nos dados:</p>' + listaAchados(achados));
-    } else if (!partes.length) {
-      partes.push('<p>Não encontrei essa informação nos dados que o site coleta. Tente o nome de uma pessoa, um órgão, um assunto (saúde, Educação, diárias, emendas) ou veja a aba Fontes e método para saber o que ainda não é coletado.</p>');
-    }
-    return partes.join('');
-  }
-  function montarContexto(q, d, achados) {
-    var l = [];
-    l.push('DATA DE REFERENCIA DOS DADOS: coleta de ' + (meta && meta.gerado_em ? dataBR(meta.gerado_em) : 'data recente') + '.');
-    l.push('TOTAIS: Emendas federais para o TO: ' + n(d.te.totais.qtd) + ' emendas, empenhado ' + brl(d.te.totais.empenhado) + ', pago ' + brl(d.te.totais.pago) + '.');
-    l.push('Despesas do Governo do TO em 2026: ' + n(d.td.totais.qtd) + ' lancamentos, empenhado ' + brl(d.td.totais.empenhado) + ', pago ' + brl(d.td.totais.pago) + '.');
-    l.push('Emendas para Palmas: ' + n(d.pe.totais.qtd) + ', previsto ' + brl(d.pe.totais.previsto) + ', recebido ' + brl(d.pe.totais.realizado) + '.');
-    l.push('Despesas da Prefeitura de Palmas: ' + n(d.pd.totais.qtd) + ' movimentos, empenhado ' + brl(d.pd.totais.empenhado) + ', pago ' + brl(d.pd.totais.pago) + '.');
-    l.push('Proposicoes Câmara de Palmas 2025-2026: ' + n(d.cam.totais.qtd) + ' (' + d.cam.por_grupo.map(function (g) { return g.grupo + ': ' + g.qtd; }).join('; ') + ').');
-    l.push('Proposicoes Assembleia do TO 2025-2026: ' + n(d.al.totais.qtd) + ' (' + d.al.por_grupo.map(function (g) { return g.grupo + ': ' + g.qtd; }).join('; ') + ').');
-    l.push('SALARIOS E VERBAS (fixados em lei/decreto): ' + (d.sal.cargos || []).map(function (c) {
-      return c.cargo + ' (' + c.nome + (c.partido ? ', ' + c.partido : '') + '): ' + (c.subsidio != null ? brl(c.subsidio) + ' por mes' : 'subsidio nao localizado') + '. ' + c.gabinete + ' Fonte: ' + c.fonte;
-    }).join(' || '));
-    l.push('LIMITES DO SITE: nao le PDFs completos nem processos; nao julga cumprimento de promessas; dados de 2026 sao parciais; dado ausente nao e falta.');
-    if (d.qr) {
-      var linhasQr = [];
-      [['Vereador(a) de Palmas', d.qr.vereadores_palmas], ['Deputado(a) estadual do TO', d.qr.deputados_estaduais], ['Deputado(a) federal do TO', d.qr.deputados_federais]].forEach(function (par) {
-        var sec = par[1] || {};
-        (sec.parlamentares || []).forEach(function (p) {
-          linhasQr.push(par[0] + ' ' + p.nome + (p.partido ? ' (' + p.partido + ')' : '') +
-            ((p.comissoes || []).length ? '; comissoes: ' + p.comissoes.join(', ') : '') +
-            ((p.emails || []).length ? '; email: ' + p.emails.join(', ') : '') +
-            ((p.telefones || []).length ? '; telefone: ' + p.telefones.join(', ') : '') +
-            (p.perfil_oficial ? '; perfil oficial: ' + p.perfil_oficial : ''));
+      if (cs.length) {
+        var ls = cs.map(function (c) {
+          return linha('Subsídio mensal', c.subsidio != null ? brl(c.subsidio) + ' por mês' : 'não localizado',
+            esc(c.cargo) + ' — ' + esc(c.nome) + (c.partido ? ' (' + esc(c.partido) + ')' : '') + '. ' + esc(c.base || ''));
         });
-      });
-      l.push('CONTATOS E COMISSOES (Quem Resolve?, dados dos portais oficiais): ' + linhasQr.join(' || '));
-    }
-    if (achados && achados.length) {
-      l.push('TRECHOS RELACIONADOS A PERGUNTA:');
-      achados.slice(0, 10).forEach(function (e) { l.push('- [' + e.k + '] ' + e.t + ' :: ' + (e.x || '').slice(0, 300) + (e.u ? ' :: ' + e.u : '')); });
-    }
-    return l.join('\n').slice(0, 9000);
-  }
-  function textoParaHtml(t) {
-    var s = esc(t || '').trim();
-    var blocks = s.split(/\n{2,}/).map(function (b) {
-      b = b.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-      var linhas = b.split('\n');
-      if (/^\s*[-*•]\s+/.test(linhas[0])) {
-        return '<ul>' + linhas.filter(function (x) { return /^\s*[-*•]\s+/.test(x); }).map(function (x) { return '<li>' + x.replace(/^\s*[-*•]\s+/, '') + '</li>'; }).join('') + '</ul>';
+        addCard(cardResposta('Salário e verba (valores fixados em lei ou decreto)', ls,
+          'Fonte: <a href="' + esc(cs[0].fonte) + '" target="_blank" rel="noopener">norma oficial</a> · ' + rotaLink('salarios', 'ver todos os salários e a folha da Câmara')));
       }
-      return '<p>' + linhas.join('<br>') + '</p>';
-    }).join('');
-    return blocks.replace(/https?:\/\/[^\s<)]+/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'; });
+    }
+    // folha da Câmara
+    if (d.folha && d.folha.totais && /(folha|quanto custa|equipe|assessoria|servidor|gabinete)/.test(fq) && /(camara|vereador|palmas|gabinete|servidor|folha)/.test(fq)) {
+      var ft = d.folha.totais;
+      addCard(cardResposta('Folha de pagamento da Câmara de Palmas — ' + esc((d.folha.periodo || {}).rotulo || ''),
+        [linha('Vereador (subsídio base)', brl(ft.vereador_base), 'valor do cargo VEREADOR na folha da Câmara.'),
+         linha('Folha normal (bruto)', brl(ft.folha_normal_bruto), n(ft.pessoas) + ' pessoas; líquido ' + brl(ft.folha_normal_liquido) + '.'),
+         linha('Equipe dos gabinetes (bruto)', brl(ft.gabinetes_bruto), n(ft.gabinetes_pessoas) + ' pessoas em ' + n(ft.gabinetes) + ' gabinetes.'),
+         linha('Vereadores na folha', n(ft.vereadores), 'bruto ' + brl(ft.vereador_bruto) + '; líquido ' + brl(ft.vereador_liquido) + '.')],
+        'Fonte: <a href="' + esc(d.folha.fonte) + '" target="_blank" rel="noopener">portal da Câmara de Palmas</a> · ' + rotaLink('salarios', 'ver a folha completa')));
+    }
+    // emendas
+    if (/emenda/.test(fq)) {
+      function cardEmendasPalmas() {
+        var t = d.pe.totais;
+        return cardResposta('Emendas para Palmas',
+          [linha('Emendas cadastradas', n(t.qtd), 'previsto ' + brl(t.previsto) + '; recebido ' + brl(t.realizado) + '.'),
+           linha('Em ' + esc(t.ano_atual), n(t.qtd_ano_atual) + ' emendas', 'previsto ' + brl(t.previsto_ano_atual) + '; recebido ' + brl(t.realizado_ano_atual) + '.')],
+          'Previsto não é valor pago: recebido é o que a Prefeitura registrou como realizado. Fonte: Portal da Transparência da Prefeitura de Palmas · ' + rotaLink('emendas-palmas', 'ver as emendas para Palmas'));
+      }
+      function cardEmendasTO() {
+        var t = d.te.totais;
+        return cardResposta('Emendas federais para o Tocantins',
+          [linha('Empenhado (todos os anos)', brl(t.empenhado), n(t.qtd) + ' emendas; liquidado ' + brl(t.liquidado) + '.'),
+           linha('Pago (todos os anos)', brl(t.pago), 'pago é o que já saiu.'),
+           linha('Em ' + esc(t.ano_atual), n(t.qtd_ano_atual) + ' emendas', 'empenhado ' + brl(t.empenhado_ano_atual) + '.')],
+          'Fonte: <a href="https://portaldatransparencia.gov.br/emendas" target="_blank" rel="noopener">Portal da Transparência Federal</a> (via Contas à Vista TO) · ' + rotaLink('emendas-to', 'ver as emendas para o TO'));
+      }
+      if (pq && !tq) addCard(cardEmendasPalmas());
+      else if (tq && !pq) addCard(cardEmendasTO());
+      else { addCard(cardEmendasPalmas()); addCard(cardEmendasTO()); }
+    }
+    // despesas
+    if (/(despesa|gastos?|gastou|empenhado|pagou|movimento)/.test(fq) && !/diaria/.test(fq)) {
+      function cardDespTO() {
+        var t = d.td.totais;
+        return cardResposta('Despesas do Governo do Tocantins em 2026',
+          [linha('Empenhado', brl(t.empenhado), 'valor reservado.'),
+           linha('Liquidado', brl(t.liquidado), 'serviço ou bem entregue.'),
+           linha('Pago', brl(t.pago), 'dinheiro que saiu.'),
+           linha('Lançamentos', n(t.qtd), 'de ' + dataBR(t.periodo[0]) + ' a ' + dataBR(t.periodo[1]) + '.')],
+          'Soma feita pelo site a partir do Portal da Transparência do TO (via Contas à Vista TO) · <a href="https://transparencia.to.gov.br/" target="_blank" rel="noopener">fonte oficial</a> · ' + rotaLink('estado', 'ver despesas do Estado'));
+      }
+      function cardDespPalmas() {
+        var t = d.pd.totais;
+        return cardResposta('Despesas da Prefeitura de Palmas',
+          [linha('Empenhado', brl(t.empenhado), 'valor reservado.'),
+           linha('Liquidado', brl(t.liquidado), 'serviço ou bem entregue.'),
+           linha('Pago', brl(t.pago), 'dinheiro que saiu.'),
+           linha('Movimentos', n(t.qtd), 'de ' + dataBR(t.periodo[0]) + ' a ' + dataBR(t.periodo[1]) + '.')],
+          'Soma feita pelo site a partir do Portal da Transparência da Prefeitura · <a href="https://acessoainformacao.palmas.to.gov.br/cidadao/transparencia/sgdespesas" target="_blank" rel="noopener">fonte oficial</a> · ' + rotaLink('palmas', 'ver despesas da Prefeitura'));
+      }
+      if (pq && !tq) addCard(cardDespPalmas());
+      else if (tq && !pq) addCard(cardDespTO());
+      else { addCard(cardDespTO()); addCard(cardDespPalmas()); }
+    }
+    // maiores fornecedores / favorecidos
+    if (/(fornecedor|fornecedores|favorecido|favorecidos|quem recebe|quem mais recebeu)/.test(fq)) {
+      function cardTop(titulo, arr, rota, url, nota) {
+        if (!arr || !arr.length) return;
+        var ls = arr.slice(0, 5).map(function (x, i) { return linha((i + 1) + 'º', esc(x.nome), brl(x.valor)); });
+        addCard(cardResposta(titulo, ls, nota + ' <a href="' + esc(url) + '" target="_blank" rel="noopener">fonte oficial</a> · ' + rotaLink(rota)));
+      }
+      if (pq || !tq) cardTop('Maiores fornecedores da Prefeitura de Palmas', d.pd.top_fornecedores, 'palmas', 'https://acessoainformacao.palmas.to.gov.br/cidadao/transparencia/sgdespesas', 'Soma dos movimentos por fornecedor no período coletado (feita pelo site).');
+      if (tq || !pq) cardTop('Maiores favorecidos do Governo do TO em 2026', d.td.top_favorecidos, 'estado', 'https://transparencia.to.gov.br/', 'Soma dos lançamentos por favorecido em 2026 (feita pelo site).');
+    }
+    // diárias
+    if (/(diaria|viagem|deslocamento)/.test(fq)) {
+      function cardDiarias(titulo, obj, rota, url) {
+        var t = obj.totais;
+        return cardResposta(titulo,
+          [linha('Valor total', brl(t.valor), ''), linha('Quantidade', n(t.qtd) + ' diárias', '')],
+          'Soma feita pelo site a partir do portal oficial · <a href="' + esc(url) + '" target="_blank" rel="noopener">fonte oficial</a> · ' + rotaLink(rota));
+      }
+      if (pq && !tq) addCard(cardDiarias('Diárias da Prefeitura de Palmas', d.pdia, 'palmas', 'https://acessoainformacao.palmas.to.gov.br/cidadao/transparencia/sgdiarias'));
+      else if (tq && !pq) addCard(cardDiarias('Diárias do Governo do Tocantins', d.tdia, 'estado', 'https://transparencia.to.gov.br/'));
+      else {
+        addCard(cardDiarias('Diárias do Governo do Tocantins', d.tdia, 'estado', 'https://transparencia.to.gov.br/'));
+        addCard(cardDiarias('Diárias da Prefeitura de Palmas', d.pdia, 'palmas', 'https://acessoainformacao.palmas.to.gov.br/cidadao/transparencia/sgdiarias'));
+      }
+    }
+    // licitações
+    if (/(licitacao|edital|editais|contrato|contratacao|obra|obras|pregao|concorrencia)/.test(fq)) {
+      if (tq || !pq) {
+        var tl = d.tl.totais;
+        addCard(cardResposta('Licitações do Governo do Tocantins',
+          [linha('Processos', n(tl.qtd), ''), linha('Valor estimado', brl(tl.estimado), ''), linha('Homologado', brl(tl.homologado), '')],
+          'Fonte: <a href="https://pncp.gov.br/" target="_blank" rel="noopener">PNCP</a> · ' + rotaLink('estado', 'ver licitações do Estado')));
+      }
+      if (pq || !tq) {
+        addCard(cardResposta('Licitações da Prefeitura de Palmas',
+          [linha('Processos registrados no portal', n(d.pl.totais.qtd), 'o site exibe os 600 primeiros itens coletados e lista até 80 na aba.')],
+          'Fonte: <a href="https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sglicitacoes" target="_blank" rel="noopener">Portal da Transparência da Prefeitura</a> · ' + rotaLink('palmas', 'ver licitações da Prefeitura')));
+      }
+    }
+    // proposições
+    if (/(proposicao|proposicoes|projeto|projetos|requerimento|requerimentos|indicacao|indicacoes|homenagem|homenagens|voto|votos|materia|materias|proposta|propostas|\blei\b|\bleis\b)/.test(fq)) {
+      var camQ = /(camara|vereador|vereadores|vereadora|palmas)/.test(fq);
+      var alQ = /(assembleia|aleto|deputad|estadual|estaduais|estado)/.test(fq);
+      if (!camQ && !alQ) { camQ = true; alQ = true; }
+      var lix = [];
+      if (camQ) lix.push(linha('Câmara de Palmas', n(d.cam.totais.qtd), gruposTxt(d.cam.por_grupo)));
+      if (alQ) lix.push(linha('Assembleia do TO', n(d.al.totais.qtd), gruposTxt(d.al.por_grupo)));
+      addCard(cardResposta('Proposições em 2025–2026', lix,
+        'Proposta de lei = projeto; requerimento e indicação = pedido ou cobrança; voto e moção = homenagem. ' +
+        rotaLink(camQ && !alQ ? 'camara' : 'aleto', camQ && !alQ ? 'ver proposições da Câmara' : 'ver proposições da Assembleia')));
+    }
+    // eleitos em 2026
+    var e26 = d.qr && d.qr.eleitos_2026;
+    if (e26 && /(eleic|eleicoes|eleito|eleita|eleitos|eleitas|senador|senadora|senadores|votacao|\btse\b)/.test(fq)) {
+      var le = [];
+      if (e26.governador) le.push(linha('Governador eleito', esc(e26.governador.nome) + (e26.governador.partido ? ' (' + esc(e26.governador.partido) + ')' : ''), e26.vice ? 'Vice: ' + esc(e26.vice) : ''));
+      if (e26.senadores && e26.senadores.length) le.push(linha('Senadores eleitos', e26.senadores.map(function (x) { return esc(x.nome) + (x.partido ? ' (' + esc(x.partido) + ')' : ''); }).join(', '), ''));
+      le.push(linha('Deputados estaduais eleitos', String((e26.deputados_estaduais || []).length), 'posse em 2027.'));
+      le.push(linha('Deputados federais eleitos', String((e26.deputados_federais || []).length), 'posse em 2027.'));
+      addCard(cardResposta('Eleições de 2026 no Tocantins', le,
+        'Quem foi eleito só toma posse em 2027; até lá, quem responde pelo cargo é quem está no mandato hoje. Fonte: <a href="' + esc(e26.url) + '" target="_blank" rel="noopener">Quem Resolve? / TSE</a> · ' + rotaLink('aleto', 'ver a lista completa dos eleitos')));
+    }
+    // contatos (sem pessoa identificada)
+    if (!pessoa && /(contato|contatos|email|emails|telefone|telefones|whatsapp|instagram|redes|comissao|comissoes|preside)/.test(fq) && d.qr) {
+      addCard(cardResposta('Contatos e comissões', [
+        linha('Vereadores de Palmas', n((d.qr.vereadores_palmas.parlamentares || []).length) + ' contatos', 'e-mail, telefone, WhatsApp, Instagram e comissões.'),
+        linha('Deputados estaduais do TO', n((d.qr.deputados_estaduais.parlamentares || []).length) + ' contatos', 'comissões, e-mail, telefone e redes.'),
+        linha('Deputados federais do TO', n((d.qr.deputados_federais.parlamentares || []).length) + ' contatos', 'comissões, e-mail e telefone.')
+      ], 'Fonte: Quem Resolve?, a partir dos portais oficiais. Digite o nome da pessoa para ver o contato dela. ' + rotaLink('camara', 'ver contatos dos vereadores')));
+    }
+
+    return { html: cards.join(''), pessoa: pessoa };
   }
-  function iaModeloPadrao(prov) { return prov === 'gemini' ? 'gemini-2.5-flash' : 'openrouter/free'; }
-  function iaNome(prov) { return prov === 'gemini' ? 'Google Gemini' : 'OpenRouter'; }
-  function iaCfgDe(prov) {
-    try {
-      var k = localStorage.getItem(prov === 'gemini' ? GEM_KEY : OR_KEY) || '';
-      if (!k) return null;
-      return { provedor: prov, chave: k, modelo: localStorage.getItem(prov === 'gemini' ? GEM_MOD : OR_MOD) || iaModeloPadrao(prov) };
-    } catch (e) { return null; }
+
+  function relacionadas(ix, r, pessoa, qq) {
+    var out = [], vistos = {};
+    var fq = fold(qq || r.q);
+    function push(t) {
+      t = String(t || '').replace(/\s+/g, ' ').trim();
+      var f = limpaNome(t);
+      if (!f || vistos[f] || f === limpaNome(qq || r.q)) return;
+      vistos[f] = 1;
+      out.push(t);
+    }
+    if (pessoa) {
+      push(pessoa.nome + ' projetos de lei');
+      push(pessoa.nome + ' requerimentos');
+      push(pessoa.nome + ' contatos');
+    }
+    var mapa = [
+      [/emenda/, ['emendas para Palmas', 'emendas federais para o TO']],
+      [/diaria|viagem/, ['diárias do Estado', 'diárias da Prefeitura']],
+      [/fornecedor|favorecido|quem recebe/, ['fornecedores da Prefeitura', 'favorecidos do Estado']],
+      [/despesa|gasto|empenhado|pagou/, ['despesas do Estado', 'despesas da Prefeitura']],
+      [/licitacao|edital|contrato|obra|pregao/, ['licitações do Estado', 'licitações da Prefeitura', 'licitações de saúde']],
+      [/vereador|camara/, ['vereadores de Palmas', 'proposições da Câmara', 'comissões dos vereadores', 'salário vereador']],
+      [/deputad|aleto|assembleia/, ['deputados estaduais', 'proposições da Assembleia', 'deputados federais do TO', 'salário deputado estadual']],
+      [/salario|subsidio|ganha|folha|verba|remuneracao/, ['salário governador', 'salário prefeito', 'folha da Câmara', 'salário deputado estadual']],
+      [/eleic|eleito|senador/, ['eleitos em 2026', 'deputados federais do TO', 'deputados estaduais']],
+      [/contato|email|telefone|comissao|whatsapp|instagram|preside/, ['comissões dos vereadores', 'contatos dos deputados estaduais']],
+      [/saude|educacao|seguranca|asfalto|buraco|transporte|rodovia|ambiente|lixo|iluminacao|agua|esgoto|lgbtqia/, ['comissões dos vereadores', 'emendas para Palmas', 'proposições da Câmara']]
+    ];
+    mapa.forEach(function (par) { if (par[0].test(fq)) par[1].forEach(push); });
+    if (r.hits && r.hits.length) {
+      // completa com um tema de destaque do topo, se for de outra categoria
+      var top = r.hits[0].e;
+      if (top.c === 'Assembleia do TO' && Math.random() < 2) push('proposições da Assembleia');
+    }
+    ['salário governador', 'emendas para Palmas', 'diárias do Estado', 'maiores despesas do Estado', 'proposições da Câmara', 'eleitos em 2026', 'salário vereador', 'folha da Câmara', 'comissões dos vereadores', 'licitações do Estado'].forEach(function (t) {
+      if (out.length < 6) push(t);
+    });
+    return out.slice(0, 6);
   }
-  function iaProvedorAtivo() {
-    try {
-      var p = localStorage.getItem(IA_PROV);
-      if (p === 'gemini' || p === 'openrouter') return p;
-      if ((localStorage.getItem(GEM_KEY) || '') && !(localStorage.getItem(OR_KEY) || '')) return 'gemini';
-      return 'openrouter';
-    } catch (e) { return 'openrouter'; }
+
+  function htmlRelacionadas(lista, titulo) {
+    if (!lista || !lista.length) return '';
+    return '<div class="relacionadas"><h3>' + esc(titulo || 'Pesquisas relacionadas') + '</h3><ul class="chips rel-chips">' +
+      lista.map(function (t) { return '<li><button type="button" class="chip" data-busca-q="' + esc(t) + '">' + esc(t) + '</button></li>'; }).join('') +
+      '</ul></div>';
   }
-  function iaCfg() { return iaCfgDe(iaProvedorAtivo()); }
-  function iaErro(r, j) {
-    var m = (j && j.error && (j.error.message || j.error)) || '';
-    if (typeof m !== 'string') m = '';
-    if (r.status === 401 || r.status === 403) return m || 'chave inválida ou sem permissão';
-    if (r.status === 429) return 'limite de uso grátis atingido; tente de novo mais tarde';
-    return m || ('erro ' + r.status);
+  function recBloco(titulo, itens) {
+    return '<div class="rec-bloco"><h3>' + esc(titulo) + '</h3><ul class="chips rec-chips">' +
+      itens.map(function (t) { return '<li><button type="button" class="chip" data-busca-q="' + esc(t) + '">' + esc(t) + '</button></li>'; }).join('') +
+      '</ul></div>';
   }
-  function iaSistema() {
-    return 'Você é o assistente do site Radar Tocantins. Responda em português do Brasil, de forma curta e direta, usando SOMENTE os dados fornecidos abaixo e o que estiver explícito sobre limites. Nunca invente números, nomes, datas ou valores. Quando um número aparecer nos dados, cite-o e inclua o link da fonte quando houver. Se os dados não tiverem a informação, diga que o site não coleta essa informação. Não dê nota, opinião ou acusação. Formate em texto simples, com listas quando ajudar.';
+  function htmlRecs(ix) {
+    var h = '<p class="rec-intro">Digite um nome, um órgão, uma empresa ou um assunto. A busca procura em <strong>' + n(ix.itens.length) +
+      ' registros</strong>: proposições, emendas, despesas, diárias, licitações, salários, folha, contatos, comissões e eleitos. Use as setas do teclado para escolher uma sugestão.</p>';
+    h += recBloco('Pessoas', ['Rubens Uchôa', 'Karina Café', 'Marilon Barbosa', 'Professora Janad Valcari', 'Amélio Cayres', 'Alexandre Guimarães']);
+    h += recBloco('Dinheiro público', ['emendas para Palmas', 'emendas federais para o TO', 'despesas do Estado', 'despesas da Prefeitura', 'diárias do Estado', 'licitações do Estado', 'folha da Câmara']);
+    h += recBloco('Trabalho na Câmara e na Assembleia', ['proposições da Câmara', 'proposições da Assembleia', 'projetos de lei', 'requerimentos', 'homenagens', 'comissões dos vereadores']);
+    h += recBloco('Quem manda e quanto custa', ['salário governador', 'salário prefeito', 'salário vereador', 'salário deputado estadual', 'eleitos em 2026', 'deputados federais do TO']);
+    h += recBloco('Temas e serviços públicos', ['saúde', 'educação', 'segurança', 'buraco / asfalto', 'iluminação', 'transporte / rodovias']);
+    if (ix.guias && ix.guias.length) {
+      h += '<div class="rec-bloco"><h3>Para entender melhor (Quem Resolve?)</h3><ul class="rec-guias">' +
+        ix.guias.map(function (g) {
+          return '<li><a href="' + esc(g.url) + '" target="_blank" rel="noopener">' + esc(g.titulo) + '</a>' + (g.descricao ? '<span>' + esc(g.descricao) + '</span>' : '') + '</li>';
+        }).join('') + '</ul></div>';
+    }
+    return h;
   }
-  function perguntarOpenRouter(cfg, pergunta, contexto) {
-    var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.chave, 'X-Title': 'Radar Tocantins' };
-    try { if (location.origin && location.origin !== 'null') headers['HTTP-Referer'] = location.origin; } catch (e) { /* ok */ }
-    var body = {
-      model: cfg.modelo || 'openrouter/free',
-      messages: [
-        { role: 'system', content: iaSistema() },
-        { role: 'user', content: 'Pergunta: ' + pergunta + '\n\nDADOS OFICIAIS (trechos do site):\n' + contexto }
-      ],
-      temperature: 0.2,
-      max_tokens: 900
-    };
-    return fetch(IA_URL_OR, { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (r) {
-      return r.text().then(function (t) {
-        var j = null; try { j = JSON.parse(t); } catch (e) { /* ok */ }
-        if (!r.ok) throw new Error(iaErro(r, j));
-        var m = j && j.choices && j.choices[0] && j.choices[0].message;
-        var txt = m ? (typeof m.content === 'string' ? m.content : (Array.isArray(m.content) ? m.content.map(function (x) { return x && x.text || ''; }).join('') : '')) : '';
-        txt = (txt || '').trim();
-        if (!txt) throw new Error(j && j.error ? iaErro(r, j) : 'a IA não retornou texto');
-        return txt;
+
+  function htmlBuscador(prefixo, placeholder) {
+    return '<div class="buscador">' +
+      '<label class="search" for="' + prefixo + '-q"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+      '<input id="' + prefixo + '-q" type="search" role="combobox" aria-expanded="false" aria-controls="' + prefixo + '-sug" aria-autocomplete="list" placeholder="' + esc(placeholder || 'Digite o nome, o órgão ou o assunto') + '" autocomplete="off" spellcheck="false" aria-label="Buscar nos dados"></label>' +
+      '<ul class="sug" id="' + prefixo + '-sug" role="listbox" hidden></ul>' +
+      '<div class="buscador-recs" id="' + prefixo + '-recs"><p class="sem">Carregando sugestões…</p></div>' +
+      '<div class="buscador-res" id="' + prefixo + '-res" aria-live="polite"></div>' +
+      '</div>';
+  }
+
+  function criarBuscador(prefixo) {
+    var inp = el(prefixo + '-q'), sug = el(prefixo + '-sug'), recs = el(prefixo + '-recs'), res = el(prefixo + '-res');
+    if (!inp || !res) return;
+    var est = { q: '', cat: 'tudo', ord: 'rel', lim: 12, r: null, cards: '', pessoa: null, corrigidoDe: null, relacionadas: [] };
+    var abertoSug = false, sugItens = [], sugAtivo = -1, tmr = null, seq = 0;
+
+    function fecharSug() {
+      abertoSug = false; sugAtivo = -1; inp.setAttribute('aria-expanded', 'false');
+      if (sug) { sug.hidden = true; sug.innerHTML = ''; }
+    }
+    function marcarSug() {
+      if (!sug) return;
+      Array.prototype.forEach.call(sug.children, function (li, i) {
+        var on = i === sugAtivo;
+        li.classList.toggle('ativo', on);
+        li.setAttribute('aria-selected', on ? 'true' : 'false');
       });
+    }
+    function mostrarSug() {
+      if (!sug || !BUSCA.idx) return;
+      var q = (inp.value || '').trim();
+      if (q.length < 2) { fecharSug(); return; }
+      var fq = limpaNome(q);
+      if (!fq) { fecharSug(); return; }
+      var out = [], vistos = {};
+      BUSCA.idx.sug.forEach(function (s) {
+        if (out.length >= 14) return;
+        var pos = s.f.indexOf(fq);
+        if (pos !== 0 && s.f.indexOf(' ' + fq) < 0) return;
+        if (vistos[s.f]) return;
+        vistos[s.f] = 1;
+        out.push({ s: s, pos: pos });
+      });
+      out.sort(function (a, b) { return (a.pos === 0 ? 0 : 1) - (b.pos === 0 ? 0 : 1) || a.s.f.length - b.s.f.length; });
+      out = out.slice(0, 7);
+      if (!out.length) { fecharSug(); return; }
+      sugItens = out; sugAtivo = -1; abertoSug = true;
+      sug.innerHTML = out.map(function (o, i) {
+        return '<li role="option" id="' + prefixo + '-sug-' + i + '" data-i="' + i + '" class="sug-item" aria-selected="false">' +
+          '<span class="sug-t">' + esc(o.s.l) + '</span><span class="sug-l">' + esc(o.s.t) + '</span></li>';
+      }).join('');
+      sug.hidden = false;
+      inp.setAttribute('aria-expanded', 'true');
+      marcarSug();
+    }
+    function escolherSug(i) {
+      if (!sugItens[i]) return;
+      inp.value = sugItens[i].s.q;
+      fecharSug();
+      executar();
+    }
+    function ligarCliques(raiz) {
+      if (!raiz) return;
+      raiz.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-busca-q]');
+        if (b) { ev.preventDefault(); inp.value = b.getAttribute('data-busca-q'); fecharSug(); executar(); return; }
+        var mc = ev.target.closest('[data-cat]');
+        if (mc) { ev.preventDefault(); est.cat = mc.getAttribute('data-cat'); est.lim = 12; render(); return; }
+        var mm = ev.target.closest('[data-mais]');
+        if (mm) { ev.preventDefault(); est.lim += 12; render(); return; }
+        var dd = ev.target.closest('[data-dizer]');
+        if (dd) { ev.preventDefault(); inp.value = dd.getAttribute('data-dizer'); executar(); return; }
+      });
+    }
+    ligarCliques(res); ligarCliques(recs);
+    res.addEventListener('change', function (ev) {
+      if (ev.target && ev.target.id === prefixo + '-ord') { est.ord = ev.target.value; est.lim = 12; render(); }
+    });
+    inp.addEventListener('input', function () {
+      var val = (inp.value || '').trim();
+      if (val !== est.q) {
+        seq++;
+        est.q = ''; est.r = null; est.cards = ''; est.pessoa = null; est.corrigidoDe = null; est.relacionadas = [];
+        res.innerHTML = '';
+        if (recs) recs.hidden = false;
+      }
+      if (!BUSCA.idx) carregarIndice().then(function () { mostrarSug(); });
+      else mostrarSug();
+    });
+    inp.addEventListener('keydown', function (ev) {
+      if (!abertoSug) {
+        if (ev.key === 'Enter') { ev.preventDefault(); fecharSug(); executar(); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); }
+        return;
+      }
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); sugAtivo = Math.min(sugItens.length - 1, sugAtivo + 1); marcarSug(); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); sugAtivo = Math.max(0, sugAtivo - 1); marcarSug(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); fecharSug(); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); if (sugAtivo >= 0) escolherSug(sugAtivo); else { fecharSug(); executar(); } }
+    });
+    inp.addEventListener('blur', function () { setTimeout(fecharSug, 160); });
+    if (sug) sug.addEventListener('mousedown', function (ev) { var li = ev.target.closest('li[data-i]'); if (li) { ev.preventDefault(); escolherSug(Number(li.getAttribute('data-i'))); } });
+
+    function executar() {
+      var q = (inp.value || '').trim();
+      fecharSug();
+      if (!q) {
+        est.q = ''; est.r = null; res.innerHTML = '';
+        if (recs) recs.hidden = false;
+        return;
+      }
+      if (recs) recs.hidden = true;
+      res.innerHTML = '<p class="sem">Procurando nos dados…</p>';
+      var meu = ++seq;
+      carregarIndice().then(function (ix) {
+        if (meu !== seq) return;
+        est.q = q; est.cat = 'tudo'; est.ord = 'rel'; est.lim = 12; est.corrigidoDe = null;
+        var r = buscarNoIndice(ix, q), qq = q;
+        if (!r.total) {
+          var corr = corrigir(ix, q);
+          if (corr) {
+            var r2 = buscarNoIndice(ix, corr);
+            if (r2.total) { est.corrigidoDe = q; r = r2; qq = corr; }
+          }
+        }
+        est.r = r;
+        var cards = montarRespostas(ix, r, ix.d, qq);
+        est.cards = cards.html; est.pessoa = cards.pessoa;
+        est.relacionadas = relacionadas(ix, r, cards.pessoa, qq);
+        render();
+      }).catch(function (e) {
+        res.innerHTML = '<p class="sem">Não foi possível buscar: ' + esc(e.message || e) + '</p>';
+      });
+    }
+
+    function render() {
+      var ix = BUSCA.idx;
+      if (!ix || !est.r) return;
+      var r = est.r;
+      if (recs) recs.hidden = true;
+      var h = '';
+      if (est.corrigidoDe) {
+        h += '<p class="aviso-busca">Nada encontrado para “' + esc(est.corrigidoDe) + '”. Mostrando resultados para <strong>' + esc(r.q) + '</strong>.</p>';
+      }
+      if (!r.total) {
+        h += '<div class="vazio"><p><strong>Nada encontrado para “' + esc(est.q) + '”.</strong></p>' +
+          '<p class="sub">Tente uma palavra só, sem acento, ou outra escrita. Veja as sugestões abaixo.</p></div>';
+        h += htmlRelacionadas(est.relacionadas, 'Tente buscar por');
+        if (recs) { recs.hidden = false; if (!recs.innerHTML || recs.innerHTML.indexOf('Carregando') >= 0) recs.innerHTML = htmlRecs(ix); }
+        res.innerHTML = h;
+        return;
+      }
+      var cont = {};
+      r.hits.forEach(function (x) { cont[x.e.c] = (cont[x.e.c] || 0) + 1; });
+      var cats = ix.catOrdem.filter(function (c) { return cont[c]; });
+      if (est.cat !== 'tudo' && !cont[est.cat]) est.cat = 'tudo';
+      var arr = r.hits.filter(function (x) { return est.cat === 'tudo' || x.e.c === est.cat; });
+      if (est.ord === 'data') {
+        arr = arr.slice().sort(function (a, b) {
+          return (b.e.dt || '') > (a.e.dt || '') ? 1 : (b.e.dt || '') < (a.e.dt || '') ? -1 : b.sc - a.sc;
+        });
+      }
+      var totalCat = arr.length, mostrar = Math.min(est.lim, 48, totalCat);
+      if (est.cards && est.cat === 'tudo' && est.ord === 'rel') h += est.cards;
+      h += '<div class="bres-head"><p class="bres-conta">' + n(r.total) + ' resultado(s) para <strong>“' + esc(r.q) + '”</strong>' +
+        (est.cat !== 'tudo' ? ' em ' + esc(est.cat) : '') + '.</p>';
+      if (r.total > 1) {
+        h += '<label class="bres-ord">Ordenar<select id="' + prefixo + '-ord" aria-label="Ordenar resultados">' +
+          '<option value="rel"' + (est.ord === 'rel' ? ' selected' : '') + '>Relevância</option>' +
+          '<option value="data"' + (est.ord === 'data' ? ' selected' : '') + '>Mais recentes</option></select></label>';
+      }
+      h += '</div>';
+      h += '<div class="cats bcat" role="tablist" aria-label="Filtrar por tipo">' +
+        '<button type="button" class="cat btab' + (est.cat === 'tudo' ? ' on' : '') + '" data-cat="tudo">Tudo <b>' + n(r.total) + '</b></button>' +
+        cats.map(function (c) {
+          return '<button type="button" class="cat btab' + (est.cat === c ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + ' <b>' + n(cont[c]) + '</b></button>';
+        }).join('') + '</div>';
+      h += '<ol class="hits">' + arr.slice(0, mostrar).map(function (x) { return htmlHit(x.e, r); }).join('') + '</ol>';
+      if (totalCat > mostrar) {
+        if (mostrar < 48) h += '<p class="mais"><button type="button" class="btn ghost" data-mais="1">Mostrar mais resultados</button></p>';
+        else h += '<p class="sem">Mostrando ' + mostrar + ' de ' + n(totalCat) + '. Use mais palavras ou um filtro para refinar.</p>';
+      }
+      if (est.relacionadas.length && est.cat === 'tudo') h += htmlRelacionadas(est.relacionadas, 'Pesquisas relacionadas');
+      res.innerHTML = h;
+    }
+
+    carregarIndice().then(function (ix) {
+      if (recs && recs.innerHTML.indexOf('Carregando') >= 0) recs.innerHTML = htmlRecs(ix);
+    }).catch(function () {
+      if (recs && recs.innerHTML.indexOf('Carregando') >= 0) recs.innerHTML = '';
     });
   }
-  function perguntarGemini(cfg, pergunta, contexto) {
-    var url = IA_URL_GEM + encodeURIComponent(cfg.modelo) + ':generateContent?key=' + encodeURIComponent(cfg.chave);
-    var body = {
-      system_instruction: { parts: [{ text: iaSistema() }] },
-      contents: [{ role: 'user', parts: [{ text: 'Pergunta: ' + pergunta + '\n\nDADOS OFICIAIS (trechos do site):\n' + contexto }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
-    };
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
-      return r.json().then(function (j) {
-        if (!r.ok) throw new Error(iaErro(r, j));
-        var p = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
-        var txt = (p || []).map(function (x) { return x.text || ''; }).join('').trim();
-        if (!txt) throw new Error('a IA não retornou texto');
-        return txt;
-      });
-    });
-  }
-  function perguntarIA(pergunta, contexto) {
-    var cfg = iaCfg();
-    if (!cfg) return Promise.reject(new Error('sem chave'));
-    return cfg.provedor === 'gemini' ? perguntarGemini(cfg, pergunta, contexto) : perguntarOpenRouter(cfg, pergunta, contexto);
-  }
+  function ligarBuscador(prefixo) { criarBuscador(prefixo); }
 
   // --------------------------------------------------------------- páginas
   function paginaInicio() {
@@ -517,10 +1255,7 @@
       var h = '<section aria-labelledby="h-busca"><span class="eye">Comece por aqui</span>' +
         '<h2 id="h-busca">O que você procura?</h2>' +
         '<p class="sub">Digite o nome de um vereador, deputado, órgão, empresa ou assunto (saúde, Educação, diárias, emendas). A busca lê todos os dados do site e mostra o link da fonte.</p>' +
-        '<label class="search" for="in-q"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
-        '<input id="in-q" type="search" placeholder="Ex.: Rubens Uchôa, deputado Janad, emendas de Palmas, diárias" autocomplete="off" aria-label="Buscar nos dados"></label>' +
-        '<ul class="chips" id="in-chips"><li class="chip">Rubens Uchôa</li><li class="chip">Janad Valcari</li><li class="chip">emendas para Palmas</li><li class="chip">diárias</li><li class="chip">salário governador</li></ul>' +
-        '<div id="in-res" aria-live="polite"></div></section>';
+        htmlBuscador('in', 'Ex.: Rubens Uchôa, deputada Janad, emendas para Palmas, diárias') + '</section>';
 
       h += '<section><span class="eye">O trabalho de quem foi eleito</span><h2>Homenagem ou trabalho?</h2>' +
         '<p class="sub">O site separa cada proposta pelo tipo oficial, com a mesma regra para todos: azul = pedido ou cobrança; laranja = veto e outros; rosa = homenagem; verde = proposta de lei; cinza = outros. Abra qualquer grupo e leia uma por uma.</p>' +
@@ -544,27 +1279,7 @@
         }).join('') + '</div>' +
         '<p class="sub" style="margin-top:10px">Valores fixados em lei ou decreto. Verba de gabinete, cargos, limites e fontes estão na aba <a href="#salarios">Salários e verbas</a>.</p></section>';
 
-      setTimeout(function () {
-        var inp = el('in-q'), res = el('in-res');
-        var t = null;
-        function rodar() {
-          var q = (inp.value || '').trim();
-          if (tokens(q).length < 1) { res.innerHTML = ''; return; }
-          res.innerHTML = '<p class="sem">Procurando…</p>';
-          carregarIndice().then(function (idx) {
-            if ((inp.value || '').trim() !== q) return;
-            var achados = buscarIndice(idx, q, 10);
-            res.innerHTML = achados.length
-              ? '<p class="fonte">' + achados.length + ' resultado(s).</p>' + listaAchados(achados) +
-                '<p class="fonte">Quer perguntar em linguagem natural? Use a aba <a href="#pergunte">Pergunte</a>.</p>'
-              : '<p class="sem">Nada encontrado. Tente outras palavras.</p>';
-          }).catch(function (e) { res.innerHTML = '<p class="sem">Não foi possível buscar: ' + esc(e.message) + '</p>'; });
-        }
-        inp.addEventListener('input', function () { clearTimeout(t); t = setTimeout(rodar, 250); });
-        Array.prototype.forEach.call(document.querySelectorAll('#in-chips .chip'), function (c) {
-          c.addEventListener('click', function () { inp.value = c.textContent; rodar(); });
-        });
-      }, 0);
+      setTimeout(function () { ligarBuscador('in'); }, 0);
       return h;
     });
   }
@@ -906,120 +1621,13 @@
     carregar();
   }
 
-  function paginaPergunte() {
-    var cfg = iaCfg();
-    var prov = cfg ? cfg.provedor : iaProvedorAtivo();
-    var mod = cfg ? cfg.modelo : iaModeloPadrao(prov);
-    var h = '<section><span class="eye">Pergunte aos dados</span><h2>Pergunte o que quiser sobre os dados oficiais</h2>' +
-      '<p class="sub">A busca abaixo procura, na hora, em todos os dados do site: emendas, despesas, diárias, licitações, proposições da Câmara e da Assembleia, salários e verbas. Ela mostra os trechos e os links das fontes, sem inventar.</p>' +
-      '<div class="chat" id="chat">' +
-      '<div class="msg bot"><div class="who">Radar Tocantins</div>Olá! Pergunte, por exemplo: “Quanto ganha o governador e quanto custa o gabinete dele?”, “O que o vereador Rubens Uchôa mais propôs em 2026?” ou “Quais foram as emendas para Palmas?”</div>' +
-      '</div>' +
-      '<form class="chatform" id="chat-form"><input id="chat-q" type="search" autocomplete="off" placeholder="Digite sua pergunta" aria-label="Sua pergunta"><button type="submit" id="chat-btn">Perguntar</button></form>' +
-      '<ul class="chips" id="chat-ex"><li class="chip">Quanto ganha o governador e quanto custa o gabinete dele?</li><li class="chip">Qual o salário e a verba do deputado estadual?</li><li class="chip">O que o vereador Rubens Uchôa mais propôs em 2026?</li><li class="chip">Onde foram as emendas para Palmas?</li><li class="chip">Quais as maiores despesas do Estado em 2026?</li></ul>' +
-      '<div class="ia-box" id="ia-box"><strong>Resposta com IA (opcional).</strong> Sem chave, a busca acima já responde com os dados e os links. Se quiser uma resposta escrita em linguagem natural, cole uma chave do OpenRouter (plano grátis) ou do Google Gemini. A chave fica somente neste navegador e é usada direto do seu navegador para o provedor; ela não vai para o servidor do site. A IA recebe só os trechos relacionados à sua pergunta; ela não lê os PDFs completos. <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Pegar uma chave no OpenRouter</a> · <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.' +
-      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">' +
-      '<select id="ia-provedor" aria-label="Provedor de IA"><option value="openrouter"' + (prov === 'openrouter' ? ' selected' : '') + '>OpenRouter (grátis)</option><option value="gemini"' + (prov === 'gemini' ? ' selected' : '') + '>Google Gemini</option></select>' +
-      '<input id="ia-chave" type="password" placeholder="Cole sua chave do OpenRouter" value="' + esc(cfg ? cfg.chave : '') + '" autocomplete="off">' +
-      '<input id="ia-modelo" type="text" placeholder="Modelo" value="' + esc(mod) + '" autocomplete="off" aria-label="Modelo de IA" style="min-width:180px">' +
-      '<span class="mute" id="ia-dica">Modelo openrouter/free escolhe um modelo grátis.</span>' +
-      '<button class="btn" type="button" id="ia-salvar">Salvar neste navegador</button>' +
-      '<button class="btn ghost" type="button" id="ia-apagar">Remover chave</button>' +
-      '<span id="ia-status" class="mute">' + (cfg ? 'IA ativa com a sua chave.' : 'IA desligada (usa só a busca local).') + '</span></div></div>' +
-      '<p class="fonte">Limites: esta área lê os totais e os textos publicados (ementas, objetos, históricos e os maiores lançamentos). Ela não lê os PDFs completos nem os processos administrativos. Dado ausente não é falta. Este site não dá nota nem opinião.</p></section>';
-    setTimeout(ligarChat, 0);
+  function paginaBuscar() {
+    var h = '<section><span class="eye">Buscar nos dados</span><h2>Busca nos dados oficiais</h2>' +
+      '<p class="sub">Digite o nome de um vereador, deputado, órgão, empresa ou assunto (saúde, Educação, diárias, emendas). A busca lê todos os dados do site, ordena pelo que mais combina, mostra uma resposta rápida com os números oficiais e indica a fonte. Quando nada aparece, ela sugere outros termos e o que você pode ver em seguida.</p>' +
+      htmlBuscador('b', 'Ex.: Rubens Uchôa, deputada Janad, emendas para Palmas, salário governador') +
+      '<p class="fonte">Limites: a busca lê os totais e os textos publicados (ementas, objetos, históricos, os maiores lançamentos e as listas completas de licitações) e também nomes de servidores da folha da Câmara e de pessoas citadas. Ela não lê os PDFs completos nem os processos administrativos. Dado ausente não é falta. Este site não dá nota nem opinião.</p></section>';
+    setTimeout(function () { ligarBuscador('b'); }, 0);
     return h;
-  }
-  function ligarChat() {
-    var form = el('chat-form');
-    if (!form) return;
-    var inp = el('chat-q'), btn = el('chat-btn'), chat = el('chat');
-    var ocupado = false;
-    function addBot(html, who) {
-      var d = document.createElement('div');
-      d.className = 'msg bot';
-      d.innerHTML = '<div class="who">' + esc(who || 'Radar Tocantins') + '</div>' + html;
-      chat.appendChild(d);
-      return d;
-    }
-    function addUser(txt) {
-      var d = document.createElement('div');
-      d.className = 'msg user';
-      d.textContent = txt;
-      chat.appendChild(d);
-    }
-    function jogarScroll() { window.scrollTo(0, document.body.scrollHeight); }
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var q = (inp.value || '').trim();
-      if (!q || ocupado) return;
-      inp.value = '';
-      addUser(q); jogarScroll();
-      ocupado = true; btn.disabled = true;
-      var bot = addBot('<p>Procurando nos dados…</p>');
-      jogarScroll();
-      responder(q, bot).then(function () { ocupado = false; btn.disabled = false; jogarScroll(); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('#chat-ex .chip'), function (c) {
-      c.addEventListener('click', function () {
-        inp.value = c.textContent;
-        if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
-      });
-    });
-    var salvar = el('ia-salvar'), apagar = el('ia-apagar'), status = el('ia-status');
-    var selProv = el('ia-provedor'), inpChave = el('ia-chave'), inpMod = el('ia-modelo'), dica = el('ia-dica');
-    function provedorSel() { return selProv && selProv.value === 'gemini' ? 'gemini' : 'openrouter'; }
-    function aplicarProvedor() {
-      var p = provedorSel();
-      var c = iaCfgDe(p);
-      if (inpChave) { inpChave.value = c ? c.chave : ''; inpChave.placeholder = 'Cole sua chave do ' + iaNome(p); }
-      if (inpMod) inpMod.value = c ? c.modelo : iaModeloPadrao(p);
-      if (dica) dica.textContent = p === 'gemini' ? 'Ex.: gemini-2.5-flash ou gemini-2.0-flash.' : 'Modelo openrouter/free escolhe um modelo grátis.';
-      if (status) status.textContent = c ? ('IA ativa com a sua chave (' + iaNome(p) + ').') : 'IA desligada (usa só a busca local).';
-    }
-    if (selProv) selProv.addEventListener('change', aplicarProvedor);
-    if (salvar) salvar.addEventListener('click', function () {
-      var p = provedorSel();
-      var k = (inpChave.value || '').trim();
-      var m = (inpMod.value || '').trim() || iaModeloPadrao(p);
-      var ck = p === 'gemini' ? GEM_KEY : OR_KEY, cm = p === 'gemini' ? GEM_MOD : OR_MOD;
-      try {
-        localStorage.setItem(IA_PROV, p);
-        if (k) { localStorage.setItem(ck, k); localStorage.setItem(cm, m); status.textContent = 'IA ativa com a sua chave (' + iaNome(p) + ').'; }
-        else { localStorage.removeItem(ck); status.textContent = 'IA desligada (usa só a busca local).'; }
-      } catch (e) { status.textContent = 'Não foi possível salvar neste navegador.'; }
-    });
-    if (apagar) apagar.addEventListener('click', function () {
-      var p = provedorSel();
-      var ck = p === 'gemini' ? GEM_KEY : OR_KEY, cm = p === 'gemini' ? GEM_MOD : OR_MOD;
-      try { localStorage.removeItem(ck); localStorage.removeItem(cm); } catch (e) { /* ok */ }
-      if (inpChave) inpChave.value = '';
-      status.textContent = 'Chave removida. IA desligada (usa só a busca local).';
-    });
-  }
-  function responder(q, bot) {
-    return Promise.all([carregarIndice(), carregarResumo()]).then(function (r) {
-      var idx = r[0], d = r[1];
-      var achados = buscarIndice(idx, q, 10);
-      bot.innerHTML = '<div class="who">Radar Tocantins · busca nos dados</div>' + respostaLocal(q, d, achados);
-      var cfg = iaCfg();
-      if (!cfg) return;
-      var ctx = montarContexto(q, d, achados);
-      var nomeIa = 'IA (' + iaNome(cfg.provedor) + ' · usa a sua chave)';
-      var b2 = document.createElement('div');
-      b2.className = 'msg bot';
-      b2.innerHTML = '<div class="who">' + esc(nomeIa) + '</div><p>Pensando…</p>';
-      var chatEl = el('chat');
-      if (chatEl) chatEl.appendChild(b2);
-      return perguntarIA(q, ctx).then(function (txt) {
-        b2.innerHTML = '<div class="who">' + esc(nomeIa) + '</div>' + textoParaHtml(txt) +
-          '<p class="fonte">Resposta gerada por IA a partir dos dados do site. Confira no link da fonte. Se algo parecer estranho, abra uma correção.</p>';
-      }).catch(function (err) {
-        b2.innerHTML = '<div class="who">IA (' + esc(iaNome(cfg.provedor)) + ')</div><p>Não foi possível falar com a IA: ' + esc(err.message || err) + '. A resposta da busca local acima continua valendo.</p>';
-      });
-    }).catch(function (err) {
-      bot.innerHTML = '<div class="who">Radar Tocantins</div><p>Não foi possível carregar os dados: ' + esc(err.message || err) + '.</p>';
-    });
   }
 
   function paginaEmendasTo() {
@@ -1309,7 +1917,7 @@
     'aleto': paginaAleto,
     'promessas': paginaPromessas,
     'salarios': paginaSalarios,
-    'pergunte': paginaPergunte,
+    'buscar': paginaBuscar,
     'fontes': paginaFontes
   };
 

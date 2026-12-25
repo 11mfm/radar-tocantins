@@ -8,7 +8,7 @@ guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados 
 
 | Aba | Conteúdo | Fonte |
 |---|---|---|
-| Início | Busca em todos os dados, divisão das proposições por grupo, visão geral | Todos os JSON do site |
+| Início | Busca nos dados (digite e veja respostas rápidas, resultados e recomendações), divisão das proposições por grupo, visão geral | Todos os JSON do site |
 | Câmara de Palmas | Proposições de 2025–2026, vereadores (foto, partido quando a biografia cita, e-mail), ranking e lista filtrável; SAPL 2022–2024; comissões, contatos, redes e temas dos 24 vereadores em exercício | Nexlegis (API pública), SAPL e Quem Resolve? |
 | Assembleia do TO | 24 deputados estaduais (nome, partido, foto, contato) e proposições de 2025–2026; comissões, contatos e redes; 8 deputados federais do TO; eleitos de 2026 no TO | ALETO (página de deputados), SAPL da ALETO e Quem Resolve? |
 | Emendas para o TO | Emendas parlamentares federais destinadas ao TO (autor, área, tipo, valores) | Portal da Transparência Federal, via Contas à Vista TO |
@@ -17,7 +17,7 @@ guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados 
 | Prefeitura de Palmas | Despesas (movimentos), diárias, licitações | Portal da Transparência da Prefeitura |
 | Promessas e fórum | O que cada vereador/deputado propôs e a situação oficial; fórum online (recados guardados no Supabase; leitura e escrita sem conta) | Nexlegis, SAPL ALETO, Supabase |
 | Salários e verbas | Subsídio de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara (vereadores e equipe de cada gabinete); verba de gabinete; partido de cada um | Leis, decretos, Manual do Parlamentar e portal da Câmara (NucleoGov) |
-| Pergunte | Busca local em todos os dados + resposta opcional com IA (chave do OpenRouter ou do Google Gemini do próprio visitante) | Todos os JSON do site |
+| Buscar | Busca em todos os dados sem IA: ranking por relevância, correção de digitação, respostas rápidas com os números oficiais, filtros por tipo, sugestões e pesquisas relacionadas | Todos os JSON do site |
 | Fontes e método | Fontes, limites, regra da agenda e canal de correção | — |
 
 Cada número tem link para a fonte oficial. Somas e agrupamentos feitos pelo site são identificados como cálculo
@@ -68,13 +68,33 @@ Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + N
 3. Em Actions, rode "Atualizar e publicar o Radar TO" uma vez (`Run workflow`) ou aguarde o sorteio da agenda.
 4. Opcional: Settings → Pages → Custom domain para usar um domínio próprio.
 
-## Aba Pergunte (IA opcional)
+## Busca nos dados (sem IA)
 
-- Sem chave, a aba faz uma busca local determinística em todos os JSON e mostra trechos e links.
-- Com uma chave do OpenRouter (padrão, plano grátis: modelo `openrouter/free`) ou do Google Gemini colada pelo visitante, o navegador envia a pergunta, o prompt de sistema e os trechos
-  relacionados direto ao provedor e mostra a resposta. A chave fica somente no `localStorage` do navegador.
-- A IA recebe a instrução de responder só com os dados do site e dizer quando o site não coleta a informação.
-- Nenhuma chave de IA fica no repositório ou no site.
+O site não tem mais chat nem IA. A busca é local, no próprio navegador, e procura em todos os JSON do site:
+proposições da Câmara e da ALETO, emendas (TO e Palmas), despesas, diárias, licitações, salários, folha da Câmara,
+contatos, comissões, temas, eleitos de 2026, guias e as seções do site (mais de 20 mil registros).
+
+- **Ranking por relevância**: palavras do título pesam mais que as do texto; acentos e maiúsculas não importam;
+  palavras com o mesmo sentido (ex.: salário/subsídio, gasto/despesa, diária/viagem) ajudam a ordenar; frases
+  exatas ganham bônus.
+- **Correção de digitação**: quando não há resultado, a busca testa palavras parecidas e mostra "Mostrando
+  resultados para …".
+- **Respostas rápidas**: para assuntos com totais (salário, emendas, despesas, diárias, licitações, proposições,
+  folha da Câmara, eleitos de 2026, fornecedores) e para pessoas (vereador, deputado estadual ou federal), a busca
+  mostra um cartão com os números oficiais, a fonte e o link da aba. Para temas (saúde, Educação, buraco/asfalto,
+  etc.) mostra quem cuida do assunto nas comissões.
+- **Sugestões ao digitar**: lista de pessoas, órgãos, temas, empresas e seções do site; funciona com o teclado
+  (setas, Enter, Esc).
+- **Filtros e ordenação**: filtrar por tipo (Câmara, Assembleia, Emendas, Despesas, Diárias, Licitações,
+  Salários e folha, Contatos e comissões, Eleitos 2026, Guia, Seções do site) e ordenar por relevância ou mais
+  recentes; "Mostrar mais resultados" amplia a lista.
+- **Recomendações**: sem busca, a aba mostra blocos de sugestões (pessoas, dinheiro público, trabalho na Câmara e
+  na Assembleia, quem manda e quanto custa, temas e guias do Quem Resolve?); com resultados, mostra "Pesquisas
+  relacionadas" com base no que foi digitado.
+- Nenhuma chave, conta ou serviço externo é usado. Nada do que é digitado sai do navegador.
+- A busca lê os totais e os textos publicados (ementas, objetos, históricos, os maiores lançamentos e as listas
+  completas de licitações) e também nomes de servidores da folha da Câmara e de pessoas citadas. Não lê PDFs
+  completos nem processos administrativos. Dado ausente não é falta.
 
 ## Limites conhecidos
 
