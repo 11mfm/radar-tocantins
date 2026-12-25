@@ -127,7 +127,7 @@ A barra **Menu** no topo tem três organizações, escolhidas em botões e guard
 
 ## Mais fontes oficiais testadas (candidatas ao banco)
 
-Teste feito pelo robô em 25/12/2026, em duas rodadas, sem chave e com o mesmo cliente HTTP da coleta. **TCE-TO** e **Portal do Cidadão
+Teste feito pelo robô em 25/12/2026, em três rodadas, sem chave e com o mesmo cliente HTTP da coleta. **TCE-TO** e **Portal do Cidadão
 de Palmas** já foram integrados à coleta e ao site (contratos, aditivos, distratos, sanções, folha da Prefeitura, licitações,
 diárias e servidores do TCE); as demais ainda não entram nos números publicados. A lista também aparece na aba
 **Fontes e método**.
@@ -167,11 +167,41 @@ diárias e servidores do TCE); as demais ainda não entram nos números publicad
 - INPE — TerraBrasilis (terrabrasilis.dpi.inpe.br) e focos de queimadas em CSV (data.inpe.br/queimadas/dados-abertos).
 - Páginas de dados abertos do Gov.br que responderam: IBAMA, ICMBio, ANA, ANM, INCRA, DNIT, ANTT, FNDE, MEC, Ministério da Saúde e SNIS/Cidades. Os arquivos ficam no dados.gov.br, que bloqueou o robô; só entram depois de conferir o download direto. IBGE, TSE, ANEEL, INEP e CGU responderam de novo.
 
+**Novas fontes que responderam (3ª rodada, 25/12/2026) — 73 fontes:**
+
+Nacionais e estaduais (24): IBGE SIDRA (apisidra.ibge.gov.br), IBGE Malhas, IBGE Nomes e IBGE Agregados
+(servicodados.ibge.gov.br); Banco Central SGS (api.bcb.gov.br), Olinda/PTAX (olinda.bcb.gov.br) e Dados Abertos
+(dadosabertos.bcb.gov.br); Tesouro Transparente (tesourotransparente.gov.br/ckan); Comex Stat (comexstat.mdic.gov.br);
+MDIC, ANP, ANAC, MTE e Previdência (páginas de dados abertos no gov.br); DPU (dpu.def.br/transparencia);
+IPEA/Ipeadata (ipeadata.gov.br/api/odata4); CONAB; Cemaden; SNIF/Serviço Florestal; DNOCS; CNJ Justiça em Números;
+INMET (portal e API de estações); ANA HidroWeb/SNIRH; TSE API CKAN (dadosabertos.tse.jus.br/api/3/action).
+
+Portais de transparência de prefeituras com conteúdo aberto (13): Bernardo Sayão, Brasilândia do Tocantins,
+Buriti do Tocantins, Carrasco Bonito, Chapada da Natividade, Figueirópolis, Itacajá, Lagoa do Tocantins, Porto Nacional,
+Pugmil, Rio Sono, Sampaio e Tabocão (transparencia.<municipio>.to.gov.br).
+
+Prefeituras com API NucleoGov confirmada (21): Alvorada, Araguaçu, Brejinho de Nazaré, Dueré, Formoso do Araguaia,
+Goiatins, Ipueiras, Itapiratins, Juarina, Natividade, Palmeirópolis, Paranã, Pindorama do Tocantins, Sandolândia,
+Santa Rita do Tocantins, São Miguel do Tocantins, São Valério, Sucupira, Tupiratins, Wanderlândia e Xambioá
+(acessoainformacao.<municipio>.to.gov.br).
+
+Câmaras com API NucleoGov confirmada (15): Araguacema, Brejinho de Nazaré, Cachoeirinha, Cariri do Tocantins,
+Figueirópolis, Formoso do Araguaia, Ipueiras, Jaú do Tocantins, Palmeirópolis, Paranã, Ponte Alta do Tocantins,
+Santa Rita do Tocantins, São Miguel do Tocantins, Sucupira e Tupiratins (acessoainformacao.<municipio>.to.leg.br).
+
+Portais de transparência em JavaScript que responderam, ainda sem conferir a rota de dados (17): Abreulândia,
+Araguacema, Arraias, Barrolândia, Caseara, Conceição do Tocantins, Cristalândia, Fátima, Guaraí, Nazaré,
+Nova Rosalândia, Novo Acordo, Pedro Afonso, Presidente Kennedy, Santa Tereza do Tocantins, Silvanópolis e
+Tocantinópolis (transparencia.<municipio>.to.gov.br).
+
 **Bloquearam ou não responderam:** transparencia.to.gov.br, dadosabertos.palmas.to.gov.br, integracao.palmas.to.gov.br
 (API antiga da Prefeitura), diariooficial.to.gov.br, MPTO e TJTO (403), dados.gov.br e API do Portal da Transparência
 Federal (pedem chave), SIOPS e www.to.gov.br (tempo esgotado). Na 2ª rodada: TRT da 10ª Região e ANATEL (403),
 FUNAI (401), Naturatins, ATR-TO, Jucetins, Tocantins Parcerias, SSP-TO e Receita Federal/CNPJ (tempo esgotado),
-API nova do DATASUS (conexão recusada).
+API nova do DATASUS (conexão recusada). Na 3ª rodada: CAPES, SICAR, Embrapa e UFNT (tempo esgotado), OpenDataSUS e
+BNDES (conexão recusada), Codevasf e Caixa (403), TST (202), CNJ/TRF1/STJ/MPF/ANS/ANVISA/MAPA/AGU (404 nos endereços
+testados), SEFAZ-TO, PGE-TO, CGE-TO, SEPLAN-TO, SESAU-TO, SEDUC-TO, PM-TO, Bombeiros-TO, FAPT, Ruraltins, Adapec,
+Itertins, ATR-TO, Procon-TO e Casa Civil do TO (tempo esgotado) e o portal de Recursolândia (serviço indisponível).
 
 ## Limites conhecidos
 

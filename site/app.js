@@ -2326,7 +2326,7 @@
         '<li>Valor previsto de emenda não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.</li>' +
         '<li>Dado ausente não é falta: se o portal não registrou algo, o site não acusa ninguém.</li></ul></div>' +
         '<div class="panel"><h3>Mais fontes oficiais testadas para o banco de dados</h3>' +
-        '<p>O robô testou fontes públicas em duas rodadas em 25/12/2026. O TCE-TO e o Portal do Cidadão de Palmas já estão integrados à coleta e ao site; as demais responderam e podem entrar nas próximas coletas. As que bloquearam o robô ficam como links para consulta manual.</p>' +
+        '<p>O robô testou fontes públicas em três rodadas em 25/12/2026. O TCE-TO e o Portal do Cidadão de Palmas já estão integrados à coleta e ao site; as demais responderam e podem entrar nas próximas coletas. As que bloquearam o robô ficam como links para consulta manual.</p>' +
         '<h4>Já integradas</h4><ul>' +
         '<li><a href="https://transparencia.tceto.tc.br/" target="_blank" rel="noopener">Tribunal de Contas do Estado do TO (TCE-TO)</a> — contratos, licitações, diárias e quadro de servidores ativos do próprio Tribunal (CSV público). Folha de servidores e membros, cargos comissionados, convênios e obras ficam como links de consulta.</li>' +
         '<li><a href="https://acessoainformacao.palmas.to.gov.br/" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura de Palmas</a> — contratos, aditivos, distratos, sanções administrativas e folha de pagamento dos servidores (API pública). Emendas estaduais recebidas, dispensas e padrão remuneratório ficam como links de consulta.</li>' +
@@ -2358,6 +2358,100 @@
         '<li><a href="https://portal.tcu.gov.br/dados-abertos/" target="_blank" rel="noopener">TCU — Dados Abertos</a> — o portal respondeu; os arquivos de download ficam no dados.gov.br, que bloqueou o robô.</li>' +
         '<li><a href="https://terrabrasilis.dpi.inpe.br/" target="_blank" rel="noopener">INPE — TerraBrasilis</a> e <a href="https://data.inpe.br/queimadas/dados-abertos/index.html" target="_blank" rel="noopener">focos de queimadas em CSV</a> — o TerraBrasilis respondeu; o INPE publica focos de queimadas e desmatamento em arquivos abertos.</li>' +
         '<li>Páginas de dados abertos do Gov.br que responderam: <a href="https://www.gov.br/ibama/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">IBAMA</a>, <a href="https://www.gov.br/icmbio/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ICMBio</a>, <a href="https://www.gov.br/ana/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANA</a>, <a href="https://www.gov.br/anm/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANM</a>, <a href="https://www.gov.br/incra/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">INCRA</a>, <a href="https://www.gov.br/dnit/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">DNIT</a>, <a href="https://www.gov.br/antt/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANTT</a>, <a href="https://www.gov.br/fnde/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">FNDE</a>, <a href="https://www.gov.br/mec/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">MEC</a>, <a href="https://www.gov.br/saude/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">Ministério da Saúde</a> e <a href="https://www.gov.br/cidades/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">SNIS/Cidades</a>. Os arquivos desses órgãos ficam no dados.gov.br, que bloqueou o robô; só entram no site depois de conferir o download direto. IBGE, TSE, ANEEL, INEP e CGU responderam de novo.</li>' +
+        '</ul><h4>Novas fontes que responderam (3ª rodada, 25/12/2026)</h4><ul>' +
+        '<li><a href="https://apisidra.ibge.gov.br/" target="_blank" rel="noopener">IBGE — API do SIDRA</a> — tabelas de população, PIB, agropecuária e outros indicadores por município do TO, em JSON; respondeu.</li>' +
+        '<li><a href="https://servicodados.ibge.gov.br/api/v3/malhas/estados/TO" target="_blank" rel="noopener">IBGE — API de malhas</a> — contornos oficiais do Estado e dos municípios do TO (GeoJSON); respondeu.</li>' +
+        '<li><a href="https://servicodados.ibge.gov.br/api/v2/censos/nomes/" target="_blank" rel="noopener">IBGE — API de nomes</a> — frequência de nomes no Censo, filtrada pelo TO; respondeu.</li>' +
+        '<li><a href="https://servicodados.ibge.gov.br/api/v3/agregados" target="_blank" rel="noopener">IBGE — API de agregados</a> — catálogo de pesquisas e indicadores do IBGE por município; respondeu.</li>' +
+        '<li><a href="https://api.bcb.gov.br/dados/serie/" target="_blank" rel="noopener">Banco Central — API do SGS</a> — séries oficiais de inflação, juros, câmbio e crédito, em JSON; respondeu.</li>' +
+        '<li><a href="https://olinda.bcb.gov.br/olinda/servico/" target="_blank" rel="noopener">Banco Central — Olinda (PTAX)</a> — cotações oficiais de câmbio e outras séries; respondeu.</li>' +
+        '<li><a href="https://dadosabertos.bcb.gov.br/" target="_blank" rel="noopener">Banco Central — Dados Abertos (CKAN)</a> — catálogo de dados do BCB com API pública; respondeu.</li>' +
+        '<li><a href="https://www.tesourotransparente.gov.br/ckan/" target="_blank" rel="noopener">Tesouro Transparente — CKAN</a> — catálogo de dados da dívida, do orçamento e das contas públicas; respondeu.</li>' +
+        '<li><a href="https://comexstat.mdic.gov.br/" target="_blank" rel="noopener">Comex Stat (MDIC)</a> — exportações e importações por município e produto; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/mdic/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">MDIC — Dados Abertos</a> — comércio exterior, indústria e propriedade intelectual; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos" target="_blank" rel="noopener">ANP — Dados Abertos</a> — combustíveis, royalties e fiscalização do petróleo; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/anac/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANAC — Dados Abertos</a> — aviação civil (aeroportos, voos, passageiros), com catálogo em sistemas.anac.gov.br/dadosabertos; respondeu.</li>' +
+        '<li><a href="https://www.dpu.def.br/transparencia" target="_blank" rel="noopener">Defensoria Pública da União (DPU)</a> — despesas, contratos, licitações e folha da Defensoria federal; respondeu.</li>' +
+        '<li><a href="https://www.ipeadata.gov.br/api/odata4" target="_blank" rel="noopener">IPEA — API do Ipeadata</a> — séries econômicas e sociais do Estado e dos municípios; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/conab/pt-br" target="_blank" rel="noopener">CONAB</a> — safras, estoques e preços agrícolas; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/cemaden/pt-br" target="_blank" rel="noopener">Cemaden</a> — alertas e dados de desastres naturais; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/florestal/pt-br/assuntos/sistema-nacional-de-informacoes-florestais" target="_blank" rel="noopener">SNIF / Serviço Florestal Brasileiro</a> — inventário florestal e dados de manejo; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/dnocs/pt-br" target="_blank" rel="noopener">DNOCS</a> — obras, açudes e programas do Departamento Nacional de Obras Contra as Secas; respondeu.</li>' +
+        '<li><a href="https://www.gov.br/trabalho-e-emprego/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">MTE — Dados Abertos</a> — emprego e trabalho (CAGED e RAIS); respondeu.</li>' +
+        '<li><a href="https://www.gov.br/previdencia/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">Ministério da Previdência — Dados Abertos</a> — benefícios e arrecadação previdenciária; respondeu.</li>' +
+        '<li><a href="https://justica-em-numeros.cnj.jus.br/" target="_blank" rel="noopener">CNJ — Justiça em Números</a> — painel oficial de processos e despesas do Judiciário; respondeu.</li>' +
+        '<li><a href="https://portal.inmet.gov.br/" target="_blank" rel="noopener">INMET</a> e <a href="https://apitempo.inmet.gov.br/estacoes/T" target="_blank" rel="noopener">API de estações</a> — clima e chuva nas estações do TO; responderam.</li>' +
+        '<li><a href="https://www.snirh.gov.br/hidroweb/apresentacao" target="_blank" rel="noopener">ANA — HidroWeb / SNIRH</a> — série histórica de rios e chuvas; respondeu.</li>' +
+        '<li><a href="https://dadosabertos.tse.jus.br/api/3/action/package_search?rows=1" target="_blank" rel="noopener">TSE — API do catálogo de dados abertos (CKAN)</a> — pacotes de eleições e candidaturas em JSON; respondeu.</li>' +
+        '<li><a href="https://transparencia.bernardosayao.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Bernardo Sayão</a> — portal de transparência com licitações, despesas, receitas e servidores; respondeu.</li>' +
+        '<li><a href="https://transparencia.brasilandiadotocantins.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Brasilândia do Tocantins</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.buritidotocantins.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Buriti do Tocantins</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.carrascobonito.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Carrasco Bonito</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.chapadadanatividade.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Chapada da Natividade</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.figueiropolis.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Figueirópolis</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.itacaja.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Itacajá</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.lagoadotocantins.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Lagoa do Tocantins</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.portonacional.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Porto Nacional</a> — portal de transparência (esic.portonacional.to.gov.br) com licitações, contratos, folha, diárias, despesas, receitas e servidores; respondeu.</li>' +
+        '<li><a href="https://transparencia.pugmil.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Pugmil</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.riosono.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Rio Sono</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.sampaio.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Sampaio</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><a href="https://transparencia.tabocao.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Tabocão</a> — portal de transparência com licitações, contratos, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
+        '<li><strong>Prefeituras com API NucleoGov confirmada (21)</strong> — mesmo sistema do Portal do Cidadão de Palmas, com API pública de contratos, licitações, folha, diárias e despesas: ' +
+        '<a href="https://acessoainformacao.alvorada.to.gov.br/" target="_blank" rel="noopener">Alvorada</a>, ' +
+        '<a href="https://acessoainformacao.araguacu.to.gov.br/" target="_blank" rel="noopener">Araguaçu</a>, ' +
+        '<a href="https://acessoainformacao.brejinhodenazare.to.gov.br/" target="_blank" rel="noopener">Brejinho de Nazaré</a>, ' +
+        '<a href="https://acessoainformacao.duere.to.gov.br/" target="_blank" rel="noopener">Dueré</a>, ' +
+        '<a href="https://acessoainformacao.formosodoaraguaia.to.gov.br/" target="_blank" rel="noopener">Formoso do Araguaia</a>, ' +
+        '<a href="https://acessoainformacao.goiatins.to.gov.br/" target="_blank" rel="noopener">Goiatins</a>, ' +
+        '<a href="https://acessoainformacao.ipueiras.to.gov.br/" target="_blank" rel="noopener">Ipueiras</a>, ' +
+        '<a href="https://acessoainformacao.itapiratins.to.gov.br/" target="_blank" rel="noopener">Itapiratins</a>, ' +
+        '<a href="https://acessoainformacao.juarina.to.gov.br/" target="_blank" rel="noopener">Juarina</a>, ' +
+        '<a href="https://acessoainformacao.natividade.to.gov.br/" target="_blank" rel="noopener">Natividade</a>, ' +
+        '<a href="https://acessoainformacao.palmeiropolis.to.gov.br/" target="_blank" rel="noopener">Palmeirópolis</a>, ' +
+        '<a href="https://acessoainformacao.parana.to.gov.br/" target="_blank" rel="noopener">Paranã</a>, ' +
+        '<a href="https://acessoainformacao.pindoramadotocantins.to.gov.br/" target="_blank" rel="noopener">Pindorama do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.sandolandia.to.gov.br/" target="_blank" rel="noopener">Sandolândia</a>, ' +
+        '<a href="https://acessoainformacao.santaritadotocantins.to.gov.br/" target="_blank" rel="noopener">Santa Rita do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.saomigueldotocantins.to.gov.br/" target="_blank" rel="noopener">São Miguel do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.saovalerio.to.gov.br/" target="_blank" rel="noopener">São Valério</a>, ' +
+        '<a href="https://acessoainformacao.sucupira.to.gov.br/" target="_blank" rel="noopener">Sucupira</a>, ' +
+        '<a href="https://acessoainformacao.tupiratins.to.gov.br/" target="_blank" rel="noopener">Tupiratins</a>, ' +
+        '<a href="https://acessoainformacao.wanderlandia.to.gov.br/" target="_blank" rel="noopener">Wanderlândia</a> e ' +
+        '<a href="https://acessoainformacao.xambioa.to.gov.br/" target="_blank" rel="noopener">Xambioá</a>. A API respondeu em todas.</li>' +
+        '<li><strong>Câmaras com API NucleoGov confirmada (15)</strong> — mesmo sistema do Portal do Cidadão de Palmas, com API pública de contratos, licitações, folha, diárias e despesas: ' +
+        '<a href="https://acessoainformacao.araguacema.to.leg.br/" target="_blank" rel="noopener">Araguacema</a>, ' +
+        '<a href="https://acessoainformacao.brejinhodenazare.to.leg.br/" target="_blank" rel="noopener">Brejinho de Nazaré</a>, ' +
+        '<a href="https://acessoainformacao.cachoeirinha.to.leg.br/" target="_blank" rel="noopener">Cachoeirinha</a>, ' +
+        '<a href="https://acessoainformacao.cariridotocantins.to.leg.br/" target="_blank" rel="noopener">Cariri do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.figueiropolis.to.leg.br/" target="_blank" rel="noopener">Figueirópolis</a>, ' +
+        '<a href="https://acessoainformacao.formosodoaraguaia.to.leg.br/" target="_blank" rel="noopener">Formoso do Araguaia</a>, ' +
+        '<a href="https://acessoainformacao.ipueiras.to.leg.br/" target="_blank" rel="noopener">Ipueiras</a>, ' +
+        '<a href="https://acessoainformacao.jaudotocantins.to.leg.br/" target="_blank" rel="noopener">Jaú do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.palmeiropolis.to.leg.br/" target="_blank" rel="noopener">Palmeirópolis</a>, ' +
+        '<a href="https://acessoainformacao.parana.to.leg.br/" target="_blank" rel="noopener">Paranã</a>, ' +
+        '<a href="https://acessoainformacao.pontealtadotocantins.to.leg.br/" target="_blank" rel="noopener">Ponte Alta do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.santaritadotocantins.to.leg.br/" target="_blank" rel="noopener">Santa Rita do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.saomigueldotocantins.to.leg.br/" target="_blank" rel="noopener">São Miguel do Tocantins</a>, ' +
+        '<a href="https://acessoainformacao.sucupira.to.leg.br/" target="_blank" rel="noopener">Sucupira</a> e ' +
+        '<a href="https://acessoainformacao.tupiratins.to.leg.br/" target="_blank" rel="noopener">Tupiratins</a>. A API respondeu em todas.</li>' +
+        '<li><strong>Portais de transparência em JavaScript que responderam (17)</strong> — a página inicial do portal abriu nas prefeituras de ' +
+        '<a href="https://transparencia.abreulandia.to.gov.br/" target="_blank" rel="noopener">Abreulândia</a>, ' +
+        '<a href="https://transparencia.araguacema.to.gov.br/" target="_blank" rel="noopener">Araguacema</a>, ' +
+        '<a href="https://transparencia.arraias.to.gov.br/" target="_blank" rel="noopener">Arraias</a>, ' +
+        '<a href="https://transparencia.barrolandia.to.gov.br/" target="_blank" rel="noopener">Barrolândia</a>, ' +
+        '<a href="https://transparencia.caseara.to.gov.br/" target="_blank" rel="noopener">Caseara</a>, ' +
+        '<a href="https://transparencia.conceicaodotocantins.to.gov.br/" target="_blank" rel="noopener">Conceição do Tocantins</a>, ' +
+        '<a href="https://transparencia.cristalandia.to.gov.br/" target="_blank" rel="noopener">Cristalândia</a>, ' +
+        '<a href="https://transparencia.fatima.to.gov.br/" target="_blank" rel="noopener">Fátima</a>, ' +
+        '<a href="https://transparencia.guarai.to.gov.br/" target="_blank" rel="noopener">Guaraí</a>, ' +
+        '<a href="https://transparencia.nazare.to.gov.br/" target="_blank" rel="noopener">Nazaré</a>, ' +
+        '<a href="https://transparencia.novarosalandia.to.gov.br/" target="_blank" rel="noopener">Nova Rosalândia</a>, ' +
+        '<a href="https://transparencia.novoacordo.to.gov.br/" target="_blank" rel="noopener">Novo Acordo</a>, ' +
+        '<a href="https://transparencia.pedroafonso.to.gov.br/" target="_blank" rel="noopener">Pedro Afonso</a>, ' +
+        '<a href="https://transparencia.presidentekennedy.to.gov.br/" target="_blank" rel="noopener">Presidente Kennedy</a>, ' +
+        '<a href="https://transparencia.santaterezadotocantins.to.gov.br/" target="_blank" rel="noopener">Santa Tereza do Tocantins</a>, ' +
+        '<a href="https://transparencia.silvanopolis.to.gov.br/" target="_blank" rel="noopener">Silvanópolis</a> e ' +
+        '<a href="https://transparencia.tocantinopolis.to.gov.br/" target="_blank" rel="noopener">Tocantinópolis</a>. A coleta dos dados desses portais ainda precisa de conferência (as páginas carregam por JavaScript).</li>' +
         '</ul>' +
         '<h4>Bloquearam o robô (ficam como links de consulta)</h4><ul>' +
         '<li><a href="https://www.transparencia.to.gov.br/" target="_blank" rel="noopener">Portal da Transparência do TO</a> — não respondeu de fora do Brasil; os dados estaduais entram pelo Contas à Vista.</li>' +
@@ -2367,6 +2461,7 @@
         '<li><a href="https://dados.gov.br/" target="_blank" rel="noopener">dados.gov.br</a>, <a href="https://portaldatransparencia.gov.br/" target="_blank" rel="noopener">Portal da Transparência Federal</a> e <a href="https://api.portaldatransparencia.gov.br/" target="_blank" rel="noopener">sua API</a> — pedem chave de acesso.</li>' +
         '<li><a href="https://www.trt10.jus.br/" target="_blank" rel="noopener">TRT da 10ª Região</a> (403), <a href="https://www.anatel.gov.br/dadosabertos/" target="_blank" rel="noopener">ANATEL</a> (403) e FUNAI (401) — bloquearam o robô.</li>' +
         '<li>Naturatins, ATR-TO, Jucetins, Tocantins Parcerias, SSP-TO e Receita Federal (CNPJ) — não responderam (tempo esgotado). A API nova do DATASUS recusou a conexão; os dados de saúde ficam como link.</li>' +
+        '<li>Na 3ª rodada: CAPES, SICAR, Embrapa e UFNT (tempo esgotado); OpenDataSUS e BNDES (conexão recusada); Codevasf e Caixa (403); TST (202); CNJ, TRF1, STJ, MPF, ANS, ANVISA, MAPA e AGU (página não encontrada nos endereços testados); SEFAZ-TO, PGE-TO, CGE-TO, SEPLAN-TO, SESAU-TO, SEDUC-TO, PM-TO, Bombeiros-TO, FAPT, Ruraltins, Adapec, Itertins, ATR-TO, Procon-TO e Casa Civil do TO (tempo esgotado); portal de Recursolândia (serviço indisponível).</li>' +
         '</ul></div>' +
         '<div class="panel"><h3>Achou um erro?</h3><p>' +
         (meta && meta.repo ? '<a href="' + esc(meta.repo) + '/issues" target="_blank" rel="noopener">Abra uma correção no repositório do projeto</a>' : 'O canal de correção é o repositório do projeto no GitHub') +
