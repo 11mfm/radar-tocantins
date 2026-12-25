@@ -127,7 +127,7 @@ A barra **Menu** no topo tem três organizações, escolhidas em botões e guard
 
 ## Mais fontes oficiais testadas (candidatas ao banco)
 
-Teste feito pelo robô em 25/12/2026, em três rodadas, sem chave e com o mesmo cliente HTTP da coleta. **TCE-TO** e **Portal do Cidadão
+Teste feito pelo robô em 25/12/2026, em quatro rodadas, sem chave e com o mesmo cliente HTTP da coleta. **TCE-TO** e **Portal do Cidadão
 de Palmas** já foram integrados à coleta e ao site (contratos, aditivos, distratos, sanções, folha da Prefeitura, licitações,
 diárias e servidores do TCE); as demais ainda não entram nos números publicados. A lista também aparece na aba
 **Fontes e método**.
@@ -193,6 +193,38 @@ Portais de transparência em JavaScript que responderam, ainda sem conferir a ro
 Araguacema, Arraias, Barrolândia, Caseara, Conceição do Tocantins, Cristalândia, Fátima, Guaraí, Nazaré,
 Nova Rosalândia, Novo Acordo, Pedro Afonso, Presidente Kennedy, Santa Tereza do Tocantins, Silvanópolis e
 Tocantinópolis (transparencia.<municipio>.to.gov.br).
+
+**Catálogo de fontes oficiais (4ª rodada, 25/12/2026) — 565 fontes em 17 categorias:**
+
+O robô testou 1.315 endereços candidatos (municípios do TO, órgãos estaduais e nacionais) e confirmou 565 fontes
+que responderam HTTP 200 com conteúdo. A lista completa, com link e descrição de cada fonte, fica em
+`site/dados/fontes.json` e é mostrada na aba **Fontes e método**, agrupada por categoria. Portais que carregam os
+dados por JavaScript entram como fonte oficial, mas a coleta automática dos números ainda precisa de conferência.
+
+| Categoria | Fontes |
+|---|---:|
+| Tocantins — Estado e órgãos estaduais | 7 |
+| Prefeituras do Tocantins — sites oficiais | 113 |
+| Prefeituras — Portal do Cidadão / acesso à informação (NucleoGov) | 22 |
+| Prefeituras — portais de transparência | 34 |
+| Prefeituras — portais de transparência em sistemas próprios | 16 |
+| Câmaras municipais do Tocantins — sites oficiais | 134 |
+| Câmaras — acesso à informação (NucleoGov) | 19 |
+| Câmaras — portais de transparência | 36 |
+| Câmaras — SAPL (processo legislativo) | 39 |
+| Governo federal — economia, finanças e estatísticas | 26 |
+| Governo federal — transparência, controle e compras | 11 |
+| Governo federal — saúde | 9 |
+| Governo federal — educação, ciência e pesquisa | 14 |
+| Governo federal — meio ambiente, clima e agricultura | 24 |
+| Governo federal — infraestrutura, energia e transportes | 21 |
+| Governo federal — trabalho, previdência, justiça e direitos | 25 |
+| Legislativo, Justiça e eleições | 15 |
+
+Nesta 4ª rodada também bloquearam ou não responderam: secretarias e órgãos do TO em `*.to.gov.br` (tempo
+esgotado de fora do Brasil), TJ-TO, MP-TO e TRE-TO (403), CAPES, SICAR, BNDES, SIOPS, TabNet DATASUS, IDEB,
+ENEM e FIES (tempo esgotado ou conexão recusada), PNCP API (403), TSE site e DivulgaCand (403), e os portais que
+já constavam nas rodadas anteriores.
 
 **Bloquearam ou não responderam:** transparencia.to.gov.br, dadosabertos.palmas.to.gov.br, integracao.palmas.to.gov.br
 (API antiga da Prefeitura), diariooficial.to.gov.br, MPTO e TJTO (403), dados.gov.br e API do Portal da Transparência

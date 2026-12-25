@@ -2285,7 +2285,11 @@
   }
 
   function paginaFontes() {
-    return get('meta.json').catch(function () { return null; }).then(function (m) {
+    return Promise.all([
+      get('meta.json').catch(function () { return null; }),
+      get('fontes.json').catch(function () { return null; })
+    ]).then(function (r) {
+      var m = r[0], fontes = r[1];
       if (m) meta = m;
       var h = '<section><span class="eye">Transparência</span><h2>Fontes e método</h2>' +
         '<p class="sub">Este site só mostra dados publicados por órgãos públicos. Ele não dá nota, não aponta culpa e não usa notícia como fonte de número. Tudo sai do sistema oficial; nada é digitado à mão.</p>' +
@@ -2326,7 +2330,7 @@
         '<li>Valor previsto de emenda não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.</li>' +
         '<li>Dado ausente não é falta: se o portal não registrou algo, o site não acusa ninguém.</li></ul></div>' +
         '<div class="panel"><h3>Mais fontes oficiais testadas para o banco de dados</h3>' +
-        '<p>O robô testou fontes públicas em três rodadas em 25/12/2026. O TCE-TO e o Portal do Cidadão de Palmas já estão integrados à coleta e ao site; as demais responderam e podem entrar nas próximas coletas. As que bloquearam o robô ficam como links para consulta manual.</p>' +
+        '<p>O robô testou fontes públicas em quatro rodadas em 25/12/2026. O TCE-TO e o Portal do Cidadão de Palmas já estão integrados à coleta e ao site; as demais responderam e podem entrar nas próximas coletas. Na 4ª rodada, o robô testou 1.315 endereços candidatos e 565 fontes oficiais responderam, separadas em 17 categorias no catálogo abaixo. As que bloquearam o robô ficam como links para consulta manual.</p>' +
         '<h4>Já integradas</h4><ul>' +
         '<li><a href="https://transparencia.tceto.tc.br/" target="_blank" rel="noopener">Tribunal de Contas do Estado do TO (TCE-TO)</a> — contratos, licitações, diárias e quadro de servidores ativos do próprio Tribunal (CSV público). Folha de servidores e membros, cargos comissionados, convênios e obras ficam como links de consulta.</li>' +
         '<li><a href="https://acessoainformacao.palmas.to.gov.br/" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura de Palmas</a> — contratos, aditivos, distratos, sanções administrativas e folha de pagamento dos servidores (API pública). Emendas estaduais recebidas, dispensas e padrão remuneratório ficam como links de consulta.</li>' +
@@ -2463,6 +2467,16 @@
         '<li>Naturatins, ATR-TO, Jucetins, Tocantins Parcerias, SSP-TO e Receita Federal (CNPJ) — não responderam (tempo esgotado). A API nova do DATASUS recusou a conexão; os dados de saúde ficam como link.</li>' +
         '<li>Na 3ª rodada: CAPES, SICAR, Embrapa e UFNT (tempo esgotado); OpenDataSUS e BNDES (conexão recusada); Codevasf e Caixa (403); TST (202); CNJ, TRF1, STJ, MPF, ANS, ANVISA, MAPA e AGU (página não encontrada nos endereços testados); SEFAZ-TO, PGE-TO, CGE-TO, SEPLAN-TO, SESAU-TO, SEDUC-TO, PM-TO, Bombeiros-TO, FAPT, Ruraltins, Adapec, Itertins, ATR-TO, Procon-TO e Casa Civil do TO (tempo esgotado); portal de Recursolândia (serviço indisponível).</li>' +
         '</ul></div>' +
+        (fontes && fontes.categorias && fontes.categorias.length ?
+          '<div class="panel"><h3>Catálogo de fontes oficiais: ' + n(fontes.total) + ' fontes em ' + n(fontes.categorias.length) + ' categorias</h3>' +
+          '<p>' + esc(fontes.nota || '') + '</p>' +
+          fontes.categorias.map(function (c) {
+            var itens = c.itens || [];
+            return '<details class="fonte-cat"><summary>' + esc(c.nome) + ' — ' + n(itens.length) + '</summary><ul>' +
+              itens.map(function (it) {
+                return '<li><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.nome) + '</a> — ' + esc(it.descricao) + '</li>';
+              }).join('') + '</ul></details>';
+          }).join('') + '</div>' : '') +
         '<div class="panel"><h3>Achou um erro?</h3><p>' +
         (meta && meta.repo ? '<a href="' + esc(meta.repo) + '/issues" target="_blank" rel="noopener">Abra uma correção no repositório do projeto</a>' : 'O canal de correção é o repositório do projeto no GitHub') +
         '. Se o órgão corrigir o registro, o número daqui muda na coleta seguinte.</p>';

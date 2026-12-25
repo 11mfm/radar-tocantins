@@ -212,6 +212,9 @@ mark{background:#fff0a8;color:inherit;padding:0 1px;border-radius:3px}
 
 details{margin:10px 0}
 summary{cursor:pointer;font-weight:600;color:var(--b)}
+.panel .fonte-cat{border-top:1px solid var(--hair);margin:0;padding:8px 0 2px}
+.panel .fonte-cat summary{font-weight:700}
+.panel .fonte-cat ul{margin:6px 0 0;padding-left:20px}
 footer{border-top:1px solid var(--hair);margin-top:30px;padding:18px 0 26px;font-size:.85rem;color:var(--mute)}
 footer p{margin:.35rem 0}
 
