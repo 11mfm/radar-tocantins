@@ -53,6 +53,40 @@
   }
   function el(id) { return document.getElementById(id); }
 
+  // ------------------------------------------------------------------ visual
+  var TEMAS = ['classico', 'foco', 'jornal', 'noturno'];
+  var TEMA_KEY = 'radar_tema';
+  var TEMA_NOTAS = {
+    classico: 'Clássico: o visual original do site. O modo foco usa preto no branco, letras maiores e destaques coloridos nas informações importantes.',
+    foco: 'Modo foco ativo: fundo branco, tinta preta, letras maiores, contornos fortes e destaques coloridos nos números e nas respostas importantes.',
+    jornal: 'Jornal: papel sépia, letras com serifa e cartões retos, no estilo de um jornal impresso.',
+    noturno: 'Noturno: fundo escuro e letras claras para ler à noite.'
+  };
+  function aplicarTema(t) {
+    if (TEMAS.indexOf(t) < 0) t = 'classico';
+    if (t === 'classico') document.documentElement.removeAttribute('data-tema');
+    else document.documentElement.setAttribute('data-tema', t);
+    try { localStorage.setItem(TEMA_KEY, t); } catch (e) { /* ok */ }
+    Array.prototype.forEach.call(document.querySelectorAll('#temas button[data-tema]'), function (b) {
+      var on = b.dataset.tema === t;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('ativo', on);
+    });
+    var nota = el('temas-nota');
+    if (nota) nota.textContent = TEMA_NOTAS[t];
+  }
+  function ligarTemas() {
+    var box = el('temas');
+    var salvo = 'classico';
+    try { salvo = localStorage.getItem(TEMA_KEY) || 'classico'; } catch (e) { /* ok */ }
+    aplicarTema(salvo);
+    if (!box) return;
+    box.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-tema]');
+      if (b) aplicarTema(b.dataset.tema);
+    });
+  }
+
   function card(rotulo, numero, nota, cor) {
     return '<div class="card ' + (cor || '') + '"><p class="rotulo">' + rotulo + '</p><p class="numero">' + numero +
       '</p>' + (nota ? '<p class="nota">' + nota + '</p>' : '') + '</div>';
@@ -1889,6 +1923,31 @@
         '<li>Verba indenizatória/Codap dos vereadores: fica no sistema Prodata (prodata.palmas.to.gov.br), que bloqueou o robô (403).</li>' +
         '<li>Valor previsto de emenda não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.</li>' +
         '<li>Dado ausente não é falta: se o portal não registrou algo, o site não acusa ninguém.</li></ul></div>' +
+        '<div class="panel"><h3>Mais fontes oficiais testadas para o banco de dados</h3>' +
+        '<p>O robô testou estas fontes públicas em 25/12/2026. As que responderam podem entrar nas próximas coletas; as que bloquearam o robô ficam como links para consulta manual. Nenhuma delas ainda alimenta os números desta versão.</p>' +
+        '<h4>Responderam e podem ser usadas</h4><ul>' +
+        '<li><a href="https://transparencia.tceto.tc.br/" target="_blank" rel="noopener">Tribunal de Contas do Estado do TO (TCE-TO)</a> — folha de servidores e membros, quadro de servidores, cargos comissionados, licitações, contratos, convênios e obras do próprio Tribunal.</li>' +
+        '<li><a href="https://acessoainformacao.palmas.to.gov.br/" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura de Palmas</a> — emendas estaduais recebidas, contratos, licitações, dispensas, sanções administrativas, servidores e padrão remuneratório.</li>' +
+        '<li><a href="https://legis.senado.leg.br/dadosabertos/" target="_blank" rel="noopener">Senado Federal — Dados Abertos</a> — senadores do TO, votações, matérias e discursos, em XML aberto.</li>' +
+        '<li><a href="https://dadosabertos.camara.leg.br/" target="_blank" rel="noopener">Câmara dos Deputados — Dados Abertos</a> — API pública com deputados federais do TO, proposições, discursos e despesas da cota parlamentar.</li>' +
+        '<li><a href="https://dadosabertos.tse.jus.br/" target="_blank" rel="noopener">TSE — Dados Abertos</a> — resultados das eleições de 2026 no TO, candidaturas, bens e prestação de contas de campanha.</li>' +
+        '<li><a href="https://siconfi.tesouro.gov.br/" target="_blank" rel="noopener">SICONFI / Tesouro Nacional</a> — receitas, despesas, dívida e contas anuais declaradas pelo Estado do TO e pelos municípios (RREO, RGF e DCA).</li>' +
+        '<li><a href="https://portaldatransparencia.defensoria.to.def.br/" target="_blank" rel="noopener">Defensoria Pública do Estado do TO</a> — despesas, licitações, contratos, convênios, diárias e folha da Defensoria.</li>' +
+        '<li><a href="https://previpalmas.to.gov.br/transparencia" target="_blank" rel="noopener">Previpalmas</a> — pagamentos, diárias, contratos e folha do instituto de previdência dos servidores de Palmas.</li>' +
+        '<li><a href="https://pncp.gov.br/" target="_blank" rel="noopener">PNCP — Portal Nacional de Contratações Públicas</a> — API pública de licitações e contratos de todos os entes; hoje o site usa o PNCP por meio do Contas à Vista.</li>' +
+        '<li><a href="https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">INEP — Dados Abertos</a> — Censo Escolar, IDEB e indicadores da educação no TO e em Palmas.</li>' +
+        '<li><a href="https://dadosabertos.aneel.gov.br/" target="_blank" rel="noopener">ANEEL — Dados Abertos</a> — fiscalização e reclamações das distribuidoras de energia que atendem o Tocantins.</li>' +
+        '<li><a href="https://www.gov.br/cgu/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">CGU — Dados Abertos</a> — cadastros de empresas punidas (CEIS/CNEP), obras e despesas federais.</li>' +
+        '<li><a href="https://servicodados.ibge.gov.br/api/v1/localidades/estados/TO/municipios" target="_blank" rel="noopener">IBGE — API de localidades</a> — população e lista oficial dos 139 municípios do TO (o site do IBGE bloqueou o robô; a API respondeu).</li>' +
+        '<li><a href="https://datasus.saude.gov.br/" target="_blank" rel="noopener">DATASUS</a> — dados de saúde do TO e de Palmas (internações, leitos, cobertura).</li>' +
+        '</ul>' +
+        '<h4>Bloquearam o robô (ficam como links de consulta)</h4><ul>' +
+        '<li><a href="https://www.transparencia.to.gov.br/" target="_blank" rel="noopener">Portal da Transparência do TO</a> — não respondeu de fora do Brasil; os dados estaduais entram pelo Contas à Vista.</li>' +
+        '<li><a href="https://dadosabertos.palmas.to.gov.br/" target="_blank" rel="noopener">Dados Abertos de Palmas</a> e <a href="http://integracao.palmas.to.gov.br/apirest/" target="_blank" rel="noopener">API antiga (integracao.palmas.to.gov.br)</a> — não responderam.</li>' +
+        '<li><a href="https://diariooficial.to.gov.br/" target="_blank" rel="noopener">Diário Oficial do TO</a> — não respondeu.</li>' +
+        '<li><a href="https://www.mpto.mp.br/transparencia" target="_blank" rel="noopener">Ministério Público do TO</a> e <a href="https://www.tjto.jus.br/transparencia" target="_blank" rel="noopener">Tribunal de Justiça do TO</a> — bloquearam o robô (403).</li>' +
+        '<li><a href="https://dados.gov.br/" target="_blank" rel="noopener">dados.gov.br</a>, <a href="https://portaldatransparencia.gov.br/" target="_blank" rel="noopener">Portal da Transparência Federal</a> e <a href="https://api.portaldatransparencia.gov.br/" target="_blank" rel="noopener">sua API</a> — pedem chave de acesso.</li>' +
+        '</ul></div>' +
         '<div class="panel"><h3>Achou um erro?</h3><p>' +
         (meta && meta.repo ? '<a href="' + esc(meta.repo) + '/issues" target="_blank" rel="noopener">Abra uma correção no repositório do projeto</a>' : 'O canal de correção é o repositório do projeto no GitHub') +
         '. Se o órgão corrigir o registro, o número daqui muda na coleta seguinte.</p>';
@@ -1956,6 +2015,7 @@
   }
 
   function iniciar() {
+    ligarTemas();
     montarMenu();
     preencherTopo();
     get('meta.json').then(function (m) {

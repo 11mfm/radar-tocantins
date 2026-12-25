@@ -9,7 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilo.css?v=4">
+<script>(function(){try{var t=localStorage.getItem('radar_tema');if(t&&t!=='classico')document.documentElement.setAttribute('data-tema',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="estilo.css?v=5">
 </head>
 <body>
 <div class="wrap">
@@ -25,6 +26,14 @@
     <div class="stats num" id="hero-stats"></div>
     <nav id="menu" aria-label="Seções"></nav>
     <p id="atualizado" class="upd"></p>
+    <div class="temas" id="temas" role="group" aria-label="Estilo visual do site">
+      <span class="temas-rot">Visual</span>
+      <button type="button" data-tema="classico" aria-pressed="true">Clássico (padrão)</button>
+      <button type="button" data-tema="foco" aria-pressed="false">Modo foco</button>
+      <button type="button" data-tema="jornal" aria-pressed="false">Jornal</button>
+      <button type="button" data-tema="noturno" aria-pressed="false">Noturno</button>
+    </div>
+    <p class="temas-nota" id="temas-nota">Clássico: o visual original do site. O modo foco usa preto no branco, letras maiores e destaques coloridos nas informações importantes.</p>
   </header>
 
   <main>
@@ -42,6 +51,6 @@
   </footer>
 </div>
 <script src="forum-config.js?v=3"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

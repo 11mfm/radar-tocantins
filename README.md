@@ -96,6 +96,47 @@ contatos, comissões, temas, eleitos de 2026, guias e as seções do site (mais 
   completas de licitações) e também nomes de servidores da folha da Câmara e de pessoas citadas. Não lê PDFs
   completos nem processos administrativos. Dado ausente não é falta.
 
+## Estilos e modo foco
+
+O site tem 4 estilos visuais, escolhidos pela barra **Visual** no topo. A escolha fica guardada no navegador
+(`localStorage`, chave `radar_tema`); sem escolha, vale o **Clássico**, que é o visual original.
+
+| Estilo | O que muda |
+|---|---|
+| Clássico (padrão) | O visual original: papel branco, cartões arredondados, sombra leve e uma cor por tipo. |
+| Modo foco | Fundo branco e tinta preta, letras maiores (18px), contornos fortes, sombras removidas e sem animação. As informações importantes ganham cor: números dos cartões, respostas rápidas (valores em amarelo), avisos, etiquetas e trechos marcados na busca. |
+| Jornal | Papel sépia, letras com serifa (Georgia) e cartões retos, no estilo de jornal impresso. |
+| Noturno | Fundo escuro e letras claras. |
+
+Os estilos usam só CSS (`html[data-tema="..."]`) e o atributo é aplicado antes de a página pintar, para não piscar.
+Nenhum estilo muda os dados, os textos ou as regras do site.
+
+## Mais fontes oficiais testadas (candidatas ao banco)
+
+Teste feito pelo robô em 25/12/2026, sem chave e com o mesmo cliente HTTP da coleta. Nenhuma delas ainda entra nos números
+publicados; a lista também aparece na aba **Fontes e método**.
+
+**Responderam e podem ser usadas:**
+
+- TCE-TO (transparencia.tceto.tc.br): folha de servidores e membros, quadro de servidores, cargos comissionados, licitações, contratos, convênios e obras do Tribunal.
+- Portal do Cidadão de Palmas (acessoainformacao.palmas.to.gov.br): emendas estaduais recebidas, contratos, licitações, dispensas, sanções, servidores e padrão remuneratório.
+- Senado Federal — Dados Abertos (legis.senado.leg.br/dadosabertos): senadores do TO, votações, matérias e discursos (XML).
+- Câmara dos Deputados — Dados Abertos (dadosabertos.camara.leg.br): API pública com deputados federais, proposições, discursos e cota parlamentar.
+- TSE — Dados Abertos (dadosabertos.tse.jus.br): resultados de 2026, candidaturas, bens e prestação de contas.
+- SICONFI / Tesouro Nacional (siconfi.tesouro.gov.br): receitas, despesas, dívida e contas anuais do Estado e dos municípios (RREO, RGF, DCA).
+- Defensoria Pública do TO (portaldatransparencia.defensoria.to.def.br): despesas, licitações, contratos, convênios, diárias e folha.
+- Previpalmas (previpalmas.to.gov.br/transparencia): pagamentos, diárias, contratos e folha do instituto de previdência.
+- PNCP (pncp.gov.br): API pública de contratações de todos os entes; já usado pelo site por meio do Contas à Vista.
+- INEP (gov.br/inep): Censo Escolar, IDEB e indicadores da educação.
+- ANEEL (dadosabertos.aneel.gov.br): fiscalização e reclamações das distribuidoras de energia.
+- CGU (gov.br/cgu): CEIS/CNEP, obras e despesas federais.
+- IBGE — API de localidades (servicodados.ibge.gov.br): população e lista dos 139 municípios do TO (o site principal do IBGE bloqueou o robô).
+- DATASUS (datasus.saude.gov.br): dados de saúde do TO e de Palmas.
+
+**Bloquearam ou não responderam:** transparencia.to.gov.br, dadosabertos.palmas.to.gov.br, integracao.palmas.to.gov.br
+(API antiga da Prefeitura), diariooficial.to.gov.br, MPTO e TJTO (403), dados.gov.br e API do Portal da Transparência
+Federal (pedem chave), SIOPS e www.to.gov.br (tempo esgotado).
+
 ## Limites conhecidos
 
 - O Portal da Transparência do TO e o site do governo bloqueiam acesso automatizado de fora do Brasil. Por isso
