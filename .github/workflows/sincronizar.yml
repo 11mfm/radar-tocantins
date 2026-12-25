@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           for f in radar.tar.gz radar.sha256; do
-            curl -fsSL -H "Accept: application/octet-stream" -o "$f" "https://filebin.net/radar38d93xmas25/$f"
+            curl -fsSL -H "Accept: application/octet-stream" -o "$f" "https://filebin.net/radar38d93xmas25b/$f"
           done
           sha256sum -c radar.sha256
           tar xzf radar.tar.gz -C "$GITHUB_WORKSPACE"
@@ -33,7 +33,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -f .github/workflows/sincronizar.yml
-          git add site/index.html site/app.js site/estilo.css site/forum-config.js site/dados/tce_to.json site/dados/palmas_contratos.json site/dados/palmas_sancoes.json site/dados/palmas_folha.json site/dados/meta.json site/dados/salarios.json coleta/coletar.py .github/workflows/atualizar.yml README.md
+          git add site/index.html site/app.js site/estilo.css site/forum-config.js site/dados/tce_to.json site/dados/palmas_contratos.json site/dados/palmas_sancoes.json site/dados/palmas_folha.json site/dados/meta.json site/dados/salarios.json coleta/coletar.py README.md
           git commit -m "feat: integra TCE-TO e Portal do Cidadao de Palmas; novas cores, menu e busca"
           git pull --rebase --autostash origin main || true
           git push origin HEAD:main
