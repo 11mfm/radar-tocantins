@@ -14,9 +14,10 @@ guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados 
 | Emendas para o TO | Emendas parlamentares federais destinadas ao TO (autor, área, tipo, valores) | Portal da Transparência Federal, via Contas à Vista TO |
 | Emendas para Palmas | Emendas recebidas pela Prefeitura (federal, estadual e municipal) | Portal da Transparência da Prefeitura |
 | Governo do TO | Despesas 2026 por órgão/área/fornecedor, diárias, licitações | Portal da Transparência do TO, PNCP |
-| Prefeitura de Palmas | Despesas (movimentos), diárias, licitações | Portal da Transparência da Prefeitura |
+| Prefeitura de Palmas | Despesas (movimentos), diárias, licitações, contratos, aditivos, distratos e sanções administrativas | Portal do Cidadão da Prefeitura (NucleoGov) |
+| TCE-TO | Contratos, licitações, diárias e quadro de servidores ativos do Tribunal de Contas do Estado | Portal da Transparência do TCE-TO (CSV público) |
 | Promessas e fórum | O que cada vereador/deputado propôs e a situação oficial; fórum online (recados guardados no Supabase; leitura e escrita sem conta) | Nexlegis, SAPL ALETO, Supabase |
-| Salários e verbas | Subsídio de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara (vereadores e equipe de cada gabinete); verba de gabinete; partido de cada um | Leis, decretos, Manual do Parlamentar e portal da Câmara (NucleoGov) |
+| Salários e verbas | Subsídio de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara (vereadores e equipe de cada gabinete); folha da Prefeitura (servidores municipais, mês mais recente); verba de gabinete; partido de cada um | Leis, decretos, Manual do Parlamentar, portal da Câmara e Portal do Cidadão da Prefeitura (NucleoGov) |
 | Buscar | Busca em todos os dados sem IA: ranking por relevância, correção de digitação, respostas rápidas com os números oficiais, filtros por tipo, sugestões e pesquisas relacionadas | Todos os JSON do site |
 | Fontes e método | Fontes, limites, regra da agenda e canal de correção | — |
 
@@ -43,6 +44,9 @@ RADAR_AGENDA_ARQUIVO=/tmp/agenda.json python3 coleta/agenda.py concluir falha --
 
 - `coleta/coletar.py` — coletor em Python, sem dependências externas. Grava `site/dados/*.json`.
 - `site/dados/quemresolve.json` — contatos, partido, comissões, redes e temas dos vereadores de Palmas, dos deputados estaduais e federais do TO, eleitos de 2026 no TO e fontes oficiais dos textos "Entenda" (coletado de quemresolve.org).
+- `site/dados/tce_to.json` — contratos, licitações, diárias e servidores ativos do TCE-TO.
+- `site/dados/palmas_contratos.json`, `site/dados/palmas_sancoes.json`, `site/dados/palmas_folha.json` — contratos, aditivos, distratos, sanções administrativas e folha da Prefeitura de Palmas (Portal do Cidadão).
+- Os quatro JSON novos são carregados sob demanda (aba ou busca), para o Início continuar leve.
 - `coleta/agenda.py` — sorteio de horários, intervalo mínimo e nova tentativa após falha.
 - `site/` — site estático (HTML + CSS + JS puro), sem build. Lê os JSON de `site/dados/`.
 - `site/forum-config.js` — endereço e chave pública (publishable) do projeto Supabase usado pelo fórum.
@@ -58,7 +62,7 @@ python3 -m http.server 3000 --directory site
 # abra http://localhost:3000
 ```
 
-Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + Nexlegis), `camara_folha` (folha da Câmara), `aleto` (Assembleia), `quemresolve` (contatos, comissões e eleitos do TO).
+Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `palmas_portal` (Portal do Cidadão: contratos, sanções e folha), `camara` (Câmara: SAPL + Nexlegis), `camara_folha` (folha da Câmara), `aleto` (Assembleia), `tce` (TCE-TO), `quemresolve` (contatos, comissões e eleitos do TO).
 `salarios.json` é regravado em toda execução.
 
 ## Publicar no GitHub Pages
@@ -71,8 +75,9 @@ Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `camara` (Câmara: SAPL + N
 ## Busca nos dados (sem IA)
 
 O site não tem mais chat nem IA. A busca é local, no próprio navegador, e procura em todos os JSON do site:
-proposições da Câmara e da ALETO, emendas (TO e Palmas), despesas, diárias, licitações, salários, folha da Câmara,
-contatos, comissões, temas, eleitos de 2026, guias e as seções do site (mais de 20 mil registros).
+proposições da Câmara e da ALETO, emendas (TO e Palmas), despesas, diárias, licitações, contratos e sanções de Palmas,
+contratos, licitações, diárias e servidores do TCE-TO, salários, folha da Câmara e da Prefeitura, contatos, comissões,
+temas, eleitos de 2026, guias e as seções do site (mais de 30 mil registros; os JSON novos entram quando a busca abre).
 
 - **Ranking por relevância**: palavras do título pesam mais que as do texto; acentos e maiúsculas não importam;
   palavras com o mesmo sentido (ex.: salário/subsídio, gasto/despesa, diária/viagem) ajudam a ordenar; frases
@@ -85,8 +90,8 @@ contatos, comissões, temas, eleitos de 2026, guias e as seções do site (mais 
   etc.) mostra quem cuida do assunto nas comissões.
 - **Sugestões ao digitar**: lista de pessoas, órgãos, temas, empresas e seções do site; funciona com o teclado
   (setas, Enter, Esc).
-- **Filtros e ordenação**: filtrar por tipo (Câmara, Assembleia, Emendas, Despesas, Diárias, Licitações,
-  Salários e folha, Contatos e comissões, Eleitos 2026, Guia, Seções do site) e ordenar por relevância ou mais
+- **Filtros e ordenação**: filtrar por tipo (Câmara de Palmas, Assembleia do TO, Emendas, Despesas, Diárias,
+  Licitações, TCE-TO, Contratos e sanções, Salários e folha, Contatos e comissões, Eleitos 2026, Guia, Seções do site) e ordenar por relevância ou mais
   recentes; "Mostrar mais resultados" amplia a lista.
 - **Recomendações**: sem busca, a aba mostra blocos de sugestões (pessoas, dinheiro público, trabalho na Câmara e
   na Assembleia, quem manda e quanto custa, temas e guias do Quem Resolve?); com resultados, mostra "Pesquisas
@@ -111,15 +116,28 @@ O site tem 4 estilos visuais, escolhidos pela barra **Visual** no topo. A escolh
 Os estilos usam só CSS (`html[data-tema="..."]`) e o atributo é aplicado antes de a página pintar, para não piscar.
 Nenhum estilo muda os dados, os textos ou as regras do site.
 
+## Menu e organização
+
+A barra **Menu** no topo tem três organizações, escolhidas em botões e guardadas no navegador (`localStorage`, chave
+`radar_menu`):
+
+- **Por assunto** (padrão): Visão geral, Dinheiro público, Quem decide e quanto custa, Participação e método.
+- **Por poder**: Estado do Tocantins, Palmas, Serviços.
+- **Lista**: todas as abas em linha.
+
 ## Mais fontes oficiais testadas (candidatas ao banco)
 
-Teste feito pelo robô em 25/12/2026, sem chave e com o mesmo cliente HTTP da coleta. Nenhuma delas ainda entra nos números
-publicados; a lista também aparece na aba **Fontes e método**.
+Teste feito pelo robô em 25/12/2026, sem chave e com o mesmo cliente HTTP da coleta. **TCE-TO** e **Portal do Cidadão
+de Palmas** já foram integrados à coleta e ao site (contratos, aditivos, distratos, sanções, folha da Prefeitura, licitações,
+diárias e servidores do TCE); as demais ainda não entram nos números publicados. A lista também aparece na aba
+**Fontes e método**.
 
-**Responderam e podem ser usadas:**
+**Já integradas:**
 
-- TCE-TO (transparencia.tceto.tc.br): folha de servidores e membros, quadro de servidores, cargos comissionados, licitações, contratos, convênios e obras do Tribunal.
-- Portal do Cidadão de Palmas (acessoainformacao.palmas.to.gov.br): emendas estaduais recebidas, contratos, licitações, dispensas, sanções, servidores e padrão remuneratório.
+- TCE-TO (transparencia.tceto.tc.br): contratos, licitações, diárias e quadro de servidores ativos (CSV público). Folha de servidores e membros, cargos comissionados, convênios e obras ficam como links.
+- Portal do Cidadão de Palmas (acessoainformacao.palmas.to.gov.br): contratos, aditivos, distratos, sanções administrativas e folha de pagamento dos servidores (API pública). Emendas estaduais recebidas, dispensas e padrão remuneratório ficam como links.
+
+**Responderam e podem ser usadas nas próximas coletas:**
 - Senado Federal — Dados Abertos (legis.senado.leg.br/dadosabertos): senadores do TO, votações, matérias e discursos (XML).
 - Câmara dos Deputados — Dados Abertos (dadosabertos.camara.leg.br): API pública com deputados federais, proposições, discursos e cota parlamentar.
 - TSE — Dados Abertos (dadosabertos.tse.jus.br): resultados de 2026, candidaturas, bens e prestação de contas.
@@ -147,9 +165,14 @@ Federal (pedem chave), SIOPS e www.to.gov.br (tempo esgotado).
 - O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita. Para os 24 vereadores em exercício, partido, comissões e contatos vêm do Quem Resolve? (dados do portal oficial da Câmara, outubro de 2026).
 - Quem Resolve?: é uma iniciativa cívica independente (fonte secundária). Os dados vêm dos portais oficiais (Câmara de Palmas, ALETO, Câmara dos Deputados e TSE) e cada parlamentar tem o link do perfil oficial; quando divergir, vale a fonte oficial.
 - Emendas de deputados estaduais ainda não são coletadas (TransfereTO/SEPLAN não respondeu ao robô).
-- Salários: o site mostra o subsídio fixado em lei/decreto e, para a Câmara de Palmas, a folha real do portal
-  oficial (NucleoGov): subsídio dos vereadores e equipe de cada gabinete. A folha do Estado bloqueia robô; a da
-  ALETO exige captcha; a da Prefeitura (portaldatransparencia.palmas.to.gov.br) não respondeu.
+- Salários: o site mostra o subsídio fixado em lei/decreto, a folha real da Câmara de Palmas e a folha da Prefeitura
+  (Portal do Cidadão, mês mais recente; a busca guarda os 150 maiores salários e o portal tem a lista completa).
+  A folha do Estado bloqueia robô; a da ALETO exige captcha.
+- Contratos da Prefeitura de Palmas: a soma total inclui valores exatamente como publicados no portal; alguns contratos
+  antigos têm valores muito acima do usual (ex.: contrato 015/2019, R$ 201,9 bilhões; 003/2017, R$ 20,9 bilhões).
+  O site não altera o valor oficial; mostra aviso na aba Palmas. Somas sem esses registros não são feitas.
+- Contratos do TCE-TO: valores somados como publicados, sem correção. A hora das licitações vem malformada no CSV
+  oficial e não é exibida. O CSV mistura UTF-8 e Latin-1; o coletor lê com substituição segura.
 - Verba indenizatória da ALETO está em PDF; a Codap dos vereadores fica no Prodata (bloqueou o robô, 403).
 - Fórum: os recados ficam na tabela `forum_recados` do Supabase e qualquer pessoa lê e escreve sem conta; o site não edita nem apaga (a remoção é feita pelo painel do Supabase).
 - Sites que não responderam ao robô (timeout): transparencia.to.gov.br, portaldatransparencia.palmas.to.gov.br,

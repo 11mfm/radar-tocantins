@@ -1,12 +1,13 @@
-/* Radar Tocantins — visual inspirado no Radar PTlândia: papel branco, tinta quase preta,
-   cartões arredondados com sombra leve e uma cor por tipo de proposta. */
+/* Radar Tocantins — papel branco, tinta quase preta, cartões com faixa de cor,
+   uma cor por tipo de dado e uma fonte nova nos títulos (Sora). */
 :root{
-  --paper:#ffffff; --ink:#0f1720; --mute:#5b6875; --hair:#e6eaee; --soft:#f5f7f9;
-  --b:#1d5fe0; --b-t:#eaf1ff; --c:#d9580b; --c-t:#fff1e6; --h:#cf2573; --h-t:#ffeaf3;
-  --l:#0a8a5f; --l-t:#e4f7ef; --o:#5b6875; --o-t:#eef1f4;
-  --ok:#0a8a5f; --warn:#c98a12; --bad:#d23a2e; --alerta2:#fff6e0;
-  --shadow:0 1px 2px rgba(15,23,32,.05), 0 8px 24px -12px rgba(15,23,32,.14);
-  --display:"Bricolage Grotesque","Public Sans",system-ui,sans-serif;
+  --paper:#ffffff; --ink:#101828; --mute:#56657a; --hair:#e3e8ef; --soft:#f4f7fb;
+  --b:#2b47e0; --b-t:#e8ecff; --c:#d4550a; --c-t:#fff0e3; --h:#c2186b; --h-t:#ffe7f2;
+  --l:#09805a; --l-t:#e1f6ed; --o:#56657a; --o-t:#edf1f5;
+  --t:#0a7480; --t-t:#dcf3f5; --p:#6b28c9; --p-t:#eee5ff; --y:#9a5b00; --y-t:#fff0d4;
+  --ok:#09805a; --warn:#b97a08; --bad:#cf372b; --alerta2:#fff4d8;
+  --shadow:0 1px 2px rgba(16,24,40,.06), 0 10px 26px -14px rgba(16,24,40,.22);
+  --display:"Sora","Public Sans",system-ui,sans-serif;
   --body:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   color-scheme:light;
 }
@@ -41,10 +42,17 @@ svg{display:block}
 .stat span{font-size:12.5px;color:var(--mute);line-height:1.25;display:block;margin-top:4px}
 .upd{font-size:13px;color:var(--mute);margin:12px 0 0}
 
-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+nav{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:14px;align-items:flex-start}
 nav button{border:1px solid var(--hair);background:var(--paper);color:var(--ink);padding:8px 13px;border-radius:999px;font-size:14px;font-weight:600}
 nav button:hover{border-color:var(--b);color:var(--b)}
 nav button.ativo{background:var(--ink);border-color:var(--ink);color:#fff}
+.mgrupo{display:flex;flex-direction:column;gap:6px}
+.mgrupo-t{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.mgrupo-b{display:flex;flex-wrap:wrap;gap:8px}
+.menus{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.menus button{border:1px solid var(--hair);background:var(--paper);color:var(--ink);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:600}
+.menus button:hover{border-color:var(--b);color:var(--b)}
+.menus button[aria-pressed="true"]{background:var(--b-t);border-color:var(--b);color:var(--b)}
 
 /* seções */
 main{padding:8px 0 40px}
@@ -72,6 +80,10 @@ h4{font-size:1rem;margin:1rem 0 .3rem}
 .card{background:var(--paper);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow);border:1px solid var(--hair)}
 .card .rotulo{font-size:12.5px;color:var(--mute);margin:0;font-weight:600}
 .card .numero{font-family:var(--display);font-weight:800;font-size:clamp(22px,4vw,30px);line-height:1.1;letter-spacing:-.02em;margin:.2rem 0 0;color:var(--k,var(--ink))}
+.card{position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:var(--k,var(--hair))}
+.card.k-b::before,.card.k-c::before,.card.k-h::before,.card.k-l::before,.card.k-t::before,.card.k-p::before,.card.k-y::before{opacity:.95}
+.card[class*="k-"]{padding-top:17px}
 .card .nota{font-size:12.5px;color:var(--mute);margin:.25rem 0 0}
 .panel,.bloco{background:var(--paper);border:1px solid var(--hair);border-radius:18px;padding:16px 16px 14px;margin:14px 0;box-shadow:var(--shadow)}
 .panel h3,.bloco h3{margin-top:0}
@@ -80,6 +92,7 @@ h4{font-size:1rem;margin:1rem 0 .3rem}
 .duas{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .k-b{--k:var(--b);--kt:var(--b-t)}.k-c{--k:var(--c);--kt:var(--c-t)}.k-h{--k:var(--h);--kt:var(--h-t)}
 .k-l{--k:var(--l);--kt:var(--l-t)}.k-o{--k:var(--o);--kt:var(--o-t)}
+.k-t{--k:var(--t);--kt:var(--t-t)}.k-p{--k:var(--p);--kt:var(--p-t)}.k-y{--k:var(--y);--kt:var(--y-t)}
 
 /* divisão por tipo (homenagem x trabalho) */
 .split{display:flex;gap:2px;height:30px;border-radius:99px;overflow:hidden;margin:8px 0 12px}
@@ -123,8 +136,10 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
 .barras.verde .fills{background:var(--l)}
 
 .filtros{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 2px}
-.filtros input,.filtros select{padding:8px 10px;border:1px solid var(--hair);border-radius:10px;font:inherit;font-size:.9rem;background:var(--paper)}
-.filtros input[type=search]{flex:1 1 220px}
+.filtros input,.filtros select{padding:8px 10px;border:1px solid var(--hair);border-radius:10px;font:inherit;font-size:.9rem;background:var(--paper);color:var(--ink)}
+.filtros input[type=search]{flex:1 1 220px;min-width:0}
+.filtros select{max-width:100%;min-width:0;flex:1 1 150px}
+@media (max-width:760px){.filtros select{width:100%}}
 .lista-proposicoes{list-style:none;padding:0;margin:8px 0 0}
 .lista-proposicoes li{border-bottom:1px solid var(--hair);padding:10px 0}
 .lista-proposicoes .meta{font-size:.8rem;color:var(--mute);margin-bottom:2px}
@@ -361,3 +376,40 @@ html[data-tema="foco"] .sem{color:#1f1f1f}
   .temas{gap:6px}
   .temas button{padding:6px 10px;font-size:12.5px}
 }
+
+/* ============================================================ TCE-TO, contratos e sanções
+   Formatação nova: listas com faixa colorida, selos, avisos e grades de resumo. */
+.item-lista{list-style:none;padding:0;margin:10px 0 0}
+.item-lista li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;justify-content:space-between;border:1px solid var(--hair);border-left:5px solid var(--k,var(--b));border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--paper)}
+.item-lista .il-corpo{flex:1 1 220px;min-width:0}
+.item-lista .il-topo{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.item-lista .il-tit{font-weight:700;font-size:.95rem;margin:3px 0 2px;line-height:1.3}
+.item-lista .il-x{font-size:.85rem;color:var(--mute);line-height:1.42;margin:0}
+.item-lista .il-val{font-weight:800;font-family:var(--display);white-space:nowrap;font-size:1rem;color:var(--k,var(--ink));padding-top:2px}
+.item-lista .il-fonte{font-size:.78rem;margin:4px 0 0}
+.nota-alerta{background:var(--alerta2);border:1px solid #e8cf8f;color:#5a4200;border-radius:12px;padding:9px 12px;margin:10px 0;font-size:.86rem;line-height:1.45}
+.nota-alerta strong{font-weight:700}
+.tira{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0 4px}
+.tira .mini{border:1px solid var(--hair);border-left:4px solid var(--k,var(--b));border-radius:12px;padding:10px 12px;background:var(--paper)}
+.tira .mini b{display:block;font-family:var(--display);font-weight:800;font-size:1.25rem;line-height:1.15;color:var(--k,var(--ink))}
+.tira .mini span{display:block;font-size:12px;color:var(--mute);margin-top:2px;line-height:1.3}
+.tabela-wrap.compacta{max-height:440px}
+.pill.tce{background:var(--t-t);color:var(--t);border-color:transparent;font-weight:700}
+.pill.pal{background:var(--p-t);color:var(--p);border-color:transparent;font-weight:700}
+.pill.alerta{background:var(--alerta2);color:#7a5200;border-color:#e8cf8f;font-weight:700}
+.folha-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.selo-linha{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tce-hero{background:linear-gradient(120deg,var(--t-t),var(--paper) 70%);border:1px solid var(--hair);border-left:6px solid var(--t);border-radius:16px;padding:14px 16px;margin:6px 0 12px}
+.tce-hero h2{margin-bottom:4px}
+html[data-tema="foco"] .item-lista li{border:2px solid #000;border-left:8px solid var(--k,#000);border-radius:10px;background:#fff}
+html[data-tema="foco"] .item-lista .il-val{color:var(--k,#000)}
+html[data-tema="foco"] .nota-alerta{background:#fff3b0;border:2px solid #000;color:#000}
+html[data-tema="foco"] .tira .mini{border:2px solid #000;border-left:8px solid var(--k,#000);background:#fff}
+html[data-tema="foco"] .menus button{border:2px solid #000;background:#fff;color:#000;border-radius:8px}
+html[data-tema="foco"] .menus button[aria-pressed="true"]{background:#000;color:#fff}
+html[data-tema="foco"] .mgrupo-t{color:#000}
+html[data-tema="foco"] .tce-hero{background:#fff;border:2px solid #000;border-left:10px solid #0a7480}
+html[data-tema="noturno"] .nota-alerta{border-color:#6b571d;color:#ffe2a0}
+html[data-tema="noturno"] .pill.alerta{background:#3a2f13;color:#ffe2a0;border-color:#6b571d}
+html[data-tema="noturno"] .tce-hero{background:linear-gradient(120deg,var(--t-t),var(--paper) 70%)}
+html[data-tema="jornal"] .item-lista li,html[data-tema="jornal"] .tira .mini,html[data-tema="jornal"] .tce-hero{border-radius:4px;box-shadow:none}

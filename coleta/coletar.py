@@ -9,6 +9,7 @@ Fontes:
 
 Uso: python3 coleta/coletar.py
 """
+import base64
 import csv
 import html as _html
 import io
@@ -37,6 +38,7 @@ NEXLEGIS_PALMAS = "https://palmas.nexlegis.com.br/api"
 PORTAL_CAMARA = "https://acessoainformacao.palmas.to.leg.br"
 PORTAL_CAMARA_FOLHA = PORTAL_CAMARA + "/cidadao/transparencia/folhas"
 QUEMRESOLVE = "https://quemresolve.org"
+TCE_TO = "https://transparencia.tceto.tc.br"
 MESES = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
 
@@ -1475,14 +1477,326 @@ def coletar_quemresolve():
 
 
 # ---------------------------------------------------------------------------
+# 7. TCE-TO (Portal da Transparência do Tribunal de Contas do Estado do TO)
+# ---------------------------------------------------------------------------
+
+def _tce_filtro(pares):
+    """Monta o dadosfilter do portal do TCE-TO: PHP serialize + base64."""
+    corpo = ""
+    for k, v in pares:
+        corpo += 's:%d:"%s";' % (len(k), k)
+        if isinstance(v, int):
+            corpo += "i:%d;" % v
+        else:
+            corpo += 's:%d:"%s";' % (len(str(v)), str(v))
+    return base64.b64encode(("a:%d:{%s}" % (len(pares), corpo)).encode()).decode()
+
+
+def _tce_csv(caminho, pares):
+    """Baixa uma tabela do TCE-TO em CSV (o portal exporta o filtro inteiro)."""
+    filtro = _tce_filtro(pares)
+    url = f"{TCE_TO}/{caminho}/DownloadCsv?dadosfilter={urllib.parse.quote(filtro, safe='')}"
+    bruto = baixar(url, timeout=150)
+    # o CSV mistura UTF-8 no conteúdo e latin-1 no cabeçalho; UTF-8 com troca lê tudo bem
+    txt = bruto.decode("utf-8", "replace")
+    return list(csv.reader(io.StringIO(txt)))
+
+
+def _iso_br(s):
+    """'31/12/2020' -> '2020-12-31'. Outro formato volta como veio."""
+    s = (s or "").strip()
+    m = re.match(r"^(\d{2})/(\d{2})/(\d{4})$", s)
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else s
+
+
+def _tce_data_hora(s):
+    """'14 12:00:00/12/2026' -> '2026-12-14'."""
+    s = (s or "").strip()
+    m = re.match(r"^(\d{1,2})\s+[\d:]+\s*/(\d{2})/(\d{4})", s)
+    return f"{m.group(3)}-{m.group(2)}-{int(m.group(1)):02d}" if m else s
+
+
+def coletar_tce():
+    """Contratos, licitações, diárias e quadro de servidores do TCE-TO."""
+    log("TCE-TO contratos")
+    linhas = _tce_csv("contrato", [("inicio", 1), ("fim", 99999), ("boolcontrato", 1)])
+    contratos, por_status, por_mod, por_fin, por_ano = [], Counter(), defaultdict(float), defaultdict(float), defaultdict(float)
+    for r in linhas[1:]:
+        if len(r) < 8:
+            continue
+        numero, ug, mod, fin, obj, vig, st, valor = [x.strip() for x in r[:8]]
+        if not numero:
+            continue
+        v = money(valor)
+        por_status[st or "Sem informação"] += 1
+        por_mod[mod or "Sem informação"] += v
+        por_fin[fin or "Sem informação"] += v
+        m = re.search(r"/(\d{4})$", numero)
+        por_ano[m.group(1) if m else "Sem ano"] += v
+        contratos.append({
+            "numero": numero, "unidade": ug, "modalidade": mod, "finalidade": fin,
+            "objeto": obj[:300], "vigencia": _iso_br(vig), "status": st, "valor": v,
+        })
+
+    log("TCE-TO licitacoes")
+    linhas = _tce_csv("licitacao", [("inicio", 1), ("fim", 99999)])
+    licitacoes, lic_mod, lic_sit, lic_ano = [], Counter(), Counter(), Counter()
+    for r in linhas[1:]:
+        if len(r) < 7:
+            continue
+        # CSV do TCE-TO: Modalidade, Número, Data, Hora, Valor Estimado, Objeto, Situação
+        mod, numero, data, hora, valor, obj, sit = [x.strip() for x in r[:7]]
+        if not numero and not obj:
+            continue
+        v = money(valor)
+        lic_mod[mod or "Sem informação"] += 1
+        lic_sit[sit or "Sem informação"] += 1
+        dt = _iso_br(data)
+        m = re.search(r"/(\d{4})$", numero)
+        ano = m.group(1) if m else (dt[:4] if len(dt) >= 4 else "")
+        if ano:
+            lic_ano[ano] += 1
+        licitacoes.append({
+            "numero": numero, "modalidade": mod, "situacao": sit, "data": dt,
+            "objeto": obj[:300], "valor": v,
+        })
+
+    log("TCE-TO diarias")
+    linhas = _tce_csv("execucaoOrcamentaria/diaria", [("inicio", 1), ("fim", 99999)])
+    diarias, dia_unid, dia_ano = [], defaultdict(float), defaultdict(float)
+    for r in linhas[1:]:
+        if len(r) < 11:
+            continue
+        ben, cargo, unid, proc, qtd, port, saida, retorno, valor, destino, hist = [x.strip() for x in r[:11]]
+        if not ben and not valor:
+            continue
+        v = money(valor)
+        dia_unid[unid or "Sem informação"] += v
+        sa = _tce_data_hora(saida)
+        m = re.search(r"/(\d{4})$", port or "")
+        ano = m.group(1) if m else sa[:4]
+        if ano:
+            dia_ano[ano] += v
+        diarias.append({
+            "beneficiario": ben, "cargo": cargo, "unidade": unid, "processo": proc,
+            "quantidade": num(qtd), "portaria": port, "saida": sa, "retorno": _tce_data_hora(retorno),
+            "valor": v, "destino": destino[:180], "historico": hist[:180],
+        })
+    diarias.sort(key=lambda x: (x["saida"], -x["valor"]), reverse=True)
+
+    log("TCE-TO servidores")
+    linhas = _tce_csv("quadroservidor", [("ativo", "true"), ("inicio", 1), ("fim", 99999)])
+    servidores, srv_vinc, srv_lot, srv_cargo = [], Counter(), Counter(), Counter()
+    for r in linhas[1:]:
+        if len(r) < 8:
+            continue
+        # coluna 1 (CPF) não é usada nem publicada
+        nome, _cpf, cargo, jornada, vinculo, lotacao, sit, ingresso = [x.strip() for x in r[:8]]
+        if not nome:
+            continue
+        srv_vinc[vinculo or "Sem informação"] += 1
+        srv_lot[lotacao or "Sem informação"] += 1
+        srv_cargo[cargo or "Sem informação"] += 1
+        servidores.append({
+            "nome": nome, "cargo": cargo, "jornada": jornada, "vinculo": vinculo,
+            "lotacao": lotacao, "situacao": sit, "ingresso": _iso_br((ingresso or "")[:10]),
+        })
+    servidores.sort(key=lambda x: x["nome"])
+
+    escrever("tce_to.json", {
+        "fonte": TCE_TO + "/",
+        "fontes": {"contratos": TCE_TO + "/contrato", "licitacoes": TCE_TO + "/licitacao",
+                    "diarias": TCE_TO + "/execucaoOrcamentaria/diaria", "servidores": TCE_TO + "/quadroservidor"},
+        "totais": {
+            "contratos_qtd": len(contratos), "contratos_valor": round(sum(x["valor"] for x in contratos), 2),
+            "licitacoes_qtd": len(licitacoes), "licitacoes_estimado": round(sum(x["valor"] for x in licitacoes), 2),
+            "diarias_qtd": len(diarias), "diarias_valor": round(sum(x["valor"] for x in diarias), 2),
+            "servidores_qtd": len(servidores),
+        },
+        "contratos": {"por_status": [{"nome": k, "valor": v} for k, v in por_status.most_common()],
+                      "por_modalidade": top(por_mod), "por_finalidade": top(por_fin),
+                      "por_ano": [{"nome": k, "valor": round(v, 2)} for k, v in sorted(por_ano.items())],
+                      "itens": contratos},
+        "licitacoes": {"por_modalidade": [{"nome": k, "valor": v} for k, v in lic_mod.most_common()],
+                       "por_situacao": [{"nome": k, "valor": v} for k, v in lic_sit.most_common()],
+                       "por_ano": [{"nome": k, "valor": v} for k, v in sorted(lic_ano.items())],
+                       "itens": licitacoes},
+        "diarias": {"por_unidade": top(dia_unid),
+                    "por_ano": [{"nome": k, "valor": round(v, 2)} for k, v in sorted(dia_ano.items())],
+                    "itens": diarias},
+        "servidores": {"por_vinculo": [{"nome": k, "valor": v} for k, v in srv_vinc.most_common()],
+                       "por_lotacao": [{"nome": k, "valor": v} for k, v in srv_lot.most_common(20)],
+                       "por_cargo": [{"nome": k, "valor": v} for k, v in srv_cargo.most_common(20)],
+                       "itens": servidores},
+    })
+
+
+# ---------------------------------------------------------------------------
+# 8. Portal do Cidadão da Prefeitura de Palmas (contratos, sanções e folha)
+# ---------------------------------------------------------------------------
+
+def coletar_palmas_portal():
+    """Contratos, sanções administrativas e folha de servidores do Portal do Cidadão de Palmas."""
+    # Contratos (inclui aditivos e distratos; o site separa os contratos)
+    log("Palmas contratos")
+    dados = []
+    off = 0
+    while True:
+        d = api_palmas("sgcontratos", {"acao": "listar", "limit": f"{off}, 2000"}, timeout=120)
+        lote = d.get("dados", []) if isinstance(d, dict) else []
+        total = int(d.get("total") or 0) if isinstance(d, dict) else 0
+        dados.extend(lote)
+        if not lote or len(dados) >= total:
+            break
+        off += len(lote)
+    itens, por_sit, por_orgao, por_ano, por_forn = [], Counter(), defaultdict(float), defaultdict(float), defaultdict(float)
+    n_adit = n_dist = 0
+    v_adit = 0.0
+    for r in dados:
+        tipo = r.get("tipo") or ""
+        valor = money(r.get("valor"))
+        if tipo != "Contrato":
+            if tipo == "Aditivo":
+                n_adit += 1
+                v_adit += valor
+            elif tipo == "Distrato":
+                n_dist += 1
+            continue
+        nomes = []
+        try:
+            for c in json.loads(r.get("contratados") or "[]"):
+                if c.get("nome"):
+                    nomes.append(str(c["nome"]).strip())
+        except Exception:  # noqa: BLE001
+            pass
+        contratado = "; ".join(nomes)
+        org = (r.get("orgao") or "Sem informação").strip()
+        dt = (r.get("data_publicacao") or r.get("data_firmatura") or "")[:10]
+        ano = str(r.get("ano") or (dt[:4] if dt else ""))
+        por_sit[r.get("situacao") or "Sem informação"] += 1
+        por_orgao[org] += valor
+        if ano:
+            por_ano[ano] += valor
+        if contratado:
+            por_forn[contratado] += valor
+        itens.append({
+            "numero": str(r.get("numero") or ""), "ano": ano, "orgao": org,
+            "objeto": (r.get("objeto") or "").strip()[:240], "valor": valor,
+            "data": dt, "firmatura": (r.get("data_firmatura") or "")[:10],
+            "inicio": (r.get("inicio_vigencia") or "")[:10], "fim": (r.get("fim_vigencia") or "")[:10],
+            "situacao": r.get("situacao") or "", "contratado": contratado,
+        })
+    itens.sort(key=lambda x: (-x["valor"], x["data"]), reverse=False)
+    top_contratos = sorted(itens, key=lambda x: -x["valor"])[:100]
+    itens.sort(key=lambda x: (x["data"], -x["valor"]), reverse=True)
+    escrever("palmas_contratos.json", {
+        "fonte": PORTAL_PALMAS + "/cidadao/informacao/sgcontratos",
+        "totais": {"qtd": len(itens), "valor": round(sum(x["valor"] for x in itens), 2),
+                   "aditivos_qtd": n_adit, "aditivos_valor": round(v_adit, 2), "distratos_qtd": n_dist},
+        "por_situacao": [{"nome": k, "valor": v} for k, v in por_sit.most_common()],
+        "por_orgao": top(por_orgao, 30),
+        "por_ano": [{"nome": k, "valor": round(v, 2)} for k, v in sorted(por_ano.items())],
+        "top_fornecedores": top(por_forn, 40),
+        "top_contratos": top_contratos,
+        "itens": itens,
+    })
+
+    # Sanções administrativas
+    log("Palmas sancoes")
+    cats = {str(x.get("id")): x.get("valor") for x in api_palmas("sancoes_administrativas", {"acao": "listarCategorias"})}
+    if not cats:
+        cats = {"1": "Advertência", "2": "Multa", "3": "Impedimento de licitar e contratar",
+                "4": "Declaração de inidoneidade para licitar ou contratar", "5": "Suspensão"}
+    d = api_palmas("sancoes_administrativas", {"acao": "buscaAvancada", "limit": "0, 1000"}, timeout=120)
+    sancoes, por_cat, declaracoes = [], Counter(), 0
+    for r in (d.get("dados", []) if isinstance(d, dict) else []):
+        ids = [x.strip() for x in str(r.get("categoria_id") or "").split(",") if x.strip()]
+        nomes_cat = [cats.get(i, i) for i in ids]
+        if not nomes_cat:
+            # registro de "declaração de inexistência de sanções", sem empresa punida
+            declaracoes += 1
+            continue
+        for c in nomes_cat:
+            por_cat[c] += 1
+        desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.get("descricao") or "")).strip()
+        sancoes.append({
+            "nome": (r.get("nome") or "").strip(), "cnpj": r.get("cpf_cnpj") or "",
+            "inicio": (r.get("inicio") or "")[:10], "termino": (r.get("termino") or "")[:10],
+            "sancao": ", ".join(nomes_cat), "descricao": desc[:900],
+            "link": r.get("link") or "",
+        })
+    sancoes.sort(key=lambda x: x["inicio"], reverse=True)
+    escrever("palmas_sancoes.json", {
+        "fonte": PORTAL_PALMAS + "/cidadao/informacao/sancoes_administrativas",
+        "totais": {"qtd": len(sancoes), "declaracoes": declaracoes},
+        "categorias": [{"nome": k, "valor": v} for k, v in por_cat.most_common()],
+        "itens": sancoes,
+    })
+
+    # Folha de pagamento dos servidores da Prefeitura (mês mais recente)
+    log("Palmas folha")
+    dados = []
+    off = 0
+    d = api_palmas("sgservidores/listar", {"acao": "listar", "limit": "0, 1"}, timeout=120)
+    total = int(d.get("total") or 0) if isinstance(d, dict) else 0
+    ult = d.get("ultimoMes") or {} if isinstance(d, dict) else {}
+    ano, mes = str(ult.get("ano") or ""), str(ult.get("mes") or "")
+    while off < total:
+        d = api_palmas("sgservidores/listar", {"acao": "listar", "ano": ano, "mes": mes, "limit": f"{off}, 2000"}, timeout=150)
+        lote = d.get("dados", []) if isinstance(d, dict) else []
+        if not lote:
+            break
+        dados.extend(lote)
+        off += len(lote)
+        log(f"folha {len(dados)}/{total}")
+    normal = [x for x in dados if (x.get("tipo") or "") == "Folha Normal"]
+    por_tipo = defaultdict(lambda: {"qtd": 0, "bruto": 0.0})
+    por_orgao = defaultdict(float)
+    por_cargo = defaultdict(float)
+    por_vinc = defaultdict(float)
+    for x in dados:
+        t = (x.get("tipo") or "Sem informação").strip()
+        por_tipo[t]["qtd"] += 1
+        por_tipo[t]["bruto"] += num(x.get("proventos"))
+        if (x.get("tipo") or "") == "Folha Normal":
+            b = num(x.get("proventos"))
+            por_orgao[(x.get("orgao") or "Sem informação").strip()] += b
+            por_cargo[(x.get("cargo") or "Sem informação").strip()] += b
+            por_vinc[(x.get("vinculo") or "Sem informação").strip()] += b
+    pessoas = sorted([{
+        "nome": (x.get("nome") or "").strip(), "orgao": (x.get("orgao") or "").strip(),
+        "cargo": (x.get("cargo") or "").strip(), "lotacao": (x.get("lotacao") or "").strip(),
+        "vinculo": (x.get("vinculo") or "").strip(), "bruto": money(x.get("proventos")),
+        "liquido": money(x.get("liquido")),
+    } for x in normal], key=lambda p: -p["bruto"])
+    escrever("palmas_folha.json", {
+        "fonte": PORTAL_PALMAS + "/cidadao/transparencia/folhas",
+        "periodo": {"ano": ano, "mes": mes,
+                    "rotulo": (MESES[int(mes)] if mes.isdigit() and 1 <= int(mes) <= 12 else mes) + " de " + ano},
+        "observacao": ("Folha de pagamento dos servidores da Prefeitura de Palmas, como o Portal do Cidadão publica (NucleoGov). "
+                       "Bruto é o total antes dos descontos; líquido é o que a pessoa recebe. A folha do mês também traz adiantamento de 13º salário, "
+                       "complementares e outros tipos, mostrados à parte para não somar duas vezes. O site não junta nomes."),
+        "totais": {"linhas": len(dados), "pessoas": len({x.get("matricula") for x in normal}),
+                   "folha_normal_bruto": round(sum(num(x.get("proventos")) for x in normal), 2),
+                   "folha_normal_liquido": round(sum(num(x.get("liquido")) for x in normal), 2)},
+        "por_tipo": [{"nome": k, "qtd": v["qtd"], "bruto": round(v["bruto"], 2)}
+                     for k, v in sorted(por_tipo.items(), key=lambda kv: -kv[1]["bruto"])],
+        "por_orgao": top(por_orgao, 30),
+        "por_cargo": top(por_cargo, 20),
+        "por_vinculo": top(por_vinc),
+        "top_pessoas": pessoas[:150],
+    })
+
+
+# ---------------------------------------------------------------------------
 def main():
     os.makedirs(SAIDA, exist_ok=True)
     agora = datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
     erros = []
     pedidos = [a for a in sys.argv[1:] if not a.startswith("-")]
-    blocos = [("to", coletar_to), ("palmas", coletar_palmas), ("camara", coletar_camara),
-              ("camara_folha", coletar_camara_folha), ("aleto", coletar_aleto),
-              ("quemresolve", coletar_quemresolve)]
+    blocos = [("to", coletar_to), ("palmas", coletar_palmas), ("palmas_portal", coletar_palmas_portal),
+              ("camara", coletar_camara), ("camara_folha", coletar_camara_folha), ("aleto", coletar_aleto),
+              ("tce", coletar_tce), ("quemresolve", coletar_quemresolve)]
     if pedidos:
         blocos = [(n, f) for n, f in blocos if n in pedidos]
     for nome, fn in blocos:
@@ -1528,6 +1842,12 @@ def main():
             {"nome": "Site da Câmara Municipal de Palmas",
              "url": "https://palmas.to.leg.br/",
              "descricao": "Página oficial da Câmara: ficha de cada vereador, transparência, leis e notícias."},
+            {"nome": "TCE-TO — Portal da Transparência do Tribunal de Contas do Estado do Tocantins",
+             "url": TCE_TO + "/",
+             "descricao": "Contratos, licitações, diárias e quadro de servidores ativos do Tribunal de Contas do Estado do TO (CSV público do portal)."},
+            {"nome": "Portal do Cidadão da Prefeitura de Palmas (NucleoGov)",
+             "url": PORTAL_PALMAS + "/cidadao/informacao/sgcontratos",
+             "descricao": "Contratos, sanções administrativas e folha de pagamento dos servidores da Prefeitura de Palmas (API pública do portal)."},
             {"nome": "Quem Resolve? — contatos, comissões e eleitos do Tocantins",
              "url": QUEMRESOLVE + "/",
              "descricao": "Iniciativa cívica independente que reúne dados dos portais oficiais: contatos, partido, comissões e temas dos 24 vereadores de Palmas, dos 24 deputados estaduais e dos 8 deputados federais do TO, eleitos de 2026 no TO e textos 'Entenda'. O robô lê as páginas públicas do Tocantins; quando divergir da fonte oficial, vale a fonte oficial."},

@@ -264,20 +264,71 @@
     ['emendas-palmas', 'Emendas para Palmas'],
     ['estado', 'Governo do TO'],
     ['palmas', 'Prefeitura de Palmas'],
+    ['tce', 'TCE-TO'],
     ['promessas', 'Promessas e fórum'],
     ['salarios', 'Salários e verbas'],
     ['buscar', 'Buscar'],
     ['fontes', 'Fontes e método']
   ];
-
+  // O menu pode ser organizado de três jeitos (guardado no navegador).
+  var MENU_GRUPOS = {
+    assunto: [
+      ['Visão geral', ['inicio', 'buscar']],
+      ['Dinheiro público', ['emendas-to', 'emendas-palmas', 'estado', 'palmas', 'tce']],
+      ['Quem decide e quanto custa', ['camara', 'aleto', 'salarios']],
+      ['Participação e método', ['promessas', 'fontes']]
+    ],
+    poder: [
+      ['Estado do Tocantins', ['estado', 'aleto', 'emendas-to', 'tce']],
+      ['Palmas', ['palmas', 'camara', 'emendas-palmas', 'promessas']],
+      ['Serviços', ['inicio', 'buscar', 'salarios', 'fontes']]
+    ]
+  };
+  var MENU_KEY = 'radar_menu';
+  var menuModo = 'assunto';
+  function rotuloPagina(rota) {
+    for (var i = 0; i < PAGINAS.length; i++) { if (PAGINAS[i][0] === rota) return PAGINAS[i][1]; }
+    return rota;
+  }
+  function desenharMenu() {
+    var nav = el('menu');
+    if (!nav) return;
+    if (menuModo === 'lista' || !MENU_GRUPOS[menuModo]) {
+      nav.innerHTML = PAGINAS.map(function (p) {
+        return '<button type="button" data-rota="' + p[0] + '">' + p[1] + '</button>';
+      }).join('');
+    } else {
+      var vistos = {};
+      nav.innerHTML = MENU_GRUPOS[menuModo].map(function (g) {
+        var bs = g[1].filter(function (r) { if (vistos[r]) return false; vistos[r] = 1; return true; }).map(function (r) {
+          return '<button type="button" data-rota="' + r + '">' + esc(rotuloPagina(r)) + '</button>';
+        }).join('');
+        return '<div class="mgrupo"><span class="mgrupo-t">' + esc(g[0]) + '</span><div class="mgrupo-b">' + bs + '</div></div>';
+      }).join('');
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#menus button[data-modo]'), function (b) {
+      var on = b.dataset.modo === menuModo;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('ativo', on);
+    });
+    marcarMenu((location.hash || '#inicio').slice(1));
+  }
   function montarMenu() {
     var nav = el('menu');
-    nav.innerHTML = PAGINAS.map(function (p) {
-      return '<button type="button" data-rota="' + p[0] + '">' + p[1] + '</button>';
-    }).join('');
+    try { menuModo = localStorage.getItem(MENU_KEY) || 'assunto'; } catch (e) { /* ok */ }
+    if (menuModo !== 'lista' && !MENU_GRUPOS[menuModo]) menuModo = 'assunto';
+    desenharMenu();
     nav.addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-rota]');
       if (b) { location.hash = '#' + b.dataset.rota; }
+    });
+    var box = el('menus');
+    if (box) box.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-modo]');
+      if (!b) return;
+      menuModo = b.dataset.modo;
+      try { localStorage.setItem(MENU_KEY, menuModo); } catch (e) { /* ok */ }
+      desenharMenu();
     });
   }
   function marcarMenu(rota) {
@@ -298,6 +349,18 @@
       return { te: r[0], td: r[1], pe: r[2], pd: r[3], tdia: r[4], pdia: r[5], cam: r[6], al: r[7], sal: r[8], tl: r[9], pl: r[10], qr: r[11], folha: r[12] };
     });
     return RESUMO;
+  }
+  // Dados novos (TCE-TO, contratos, sanções e folha da Prefeitura): carregados só quando a busca ou a aba precisa.
+  var EXTRAS = null;
+  function carregarExtras() {
+    if (EXTRAS) return EXTRAS;
+    EXTRAS = Promise.all([
+      get('tce_to.json').catch(function () { return null; }),
+      get('palmas_contratos.json').catch(function () { return null; }),
+      get('palmas_sancoes.json').catch(function () { return null; }),
+      get('palmas_folha.json').catch(function () { return null; })
+    ]).then(function (r) { return { tce: r[0], pcon: r[1], psanc: r[2], pfolha: r[3] }; });
+    return EXTRAS;
   }
   // ------------------------------------------------------ motor de busca
   var BUSCA = { p: null, idx: null };
@@ -462,15 +525,16 @@
     return out;
   }
 
-  var CATS = ['Câmara de Palmas', 'Assembleia do TO', 'Emendas', 'Despesas', 'Diárias', 'Licitações', 'Salários e folha', 'Contatos e comissões', 'Eleitos 2026', 'Guia', 'Seções do site'];
+  var CATS = ['Câmara de Palmas', 'Assembleia do TO', 'Emendas', 'Despesas', 'Diárias', 'Licitações', 'TCE-TO', 'Contratos e sanções', 'Salários e folha', 'Contatos e comissões', 'Eleitos 2026', 'Guia', 'Seções do site'];
   var ROTA_NOMES = {
     inicio: 'Início', camara: 'Câmara de Palmas', aleto: 'Assembleia do TO', 'emendas-to': 'Emendas para o TO',
-    'emendas-palmas': 'Emendas para Palmas', estado: 'Governo do TO', palmas: 'Prefeitura de Palmas',
+    'emendas-palmas': 'Emendas para Palmas', estado: 'Governo do TO', palmas: 'Prefeitura de Palmas', tce: 'TCE-TO',
     promessas: 'Promessas e fórum', salarios: 'Salários e verbas', buscar: 'Buscar', fontes: 'Fontes e método'
   };
   var CAT_COR = {
     'Câmara de Palmas': 'k-l', 'Assembleia do TO': 'k-h', 'Emendas': 'k-b', 'Despesas': 'k-c', 'Diárias': 'k-h',
-    'Licitações': 'k-l', 'Salários e folha': 'k-c', 'Contatos e comissões': 'k-l', 'Eleitos 2026': 'k-b', 'Guia': 'k-o', 'Seções do site': 'k-o'
+    'Licitações': 'k-l', 'TCE-TO': 'k-t', 'Contratos e sanções': 'k-p', 'Salários e folha': 'k-c', 'Contatos e comissões': 'k-l',
+    'Eleitos 2026': 'k-b', 'Guia': 'k-o', 'Seções do site': 'k-o'
   };
   function nomeRota(r) { return ROTA_NOMES[r] || 'Início'; }
   function limpaNome(s) { return fold(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -568,6 +632,72 @@
         x.fonte || 'https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sglicitacoes', 'palmas',
         [x.numero || '', x.orgao || '', x.modalidade || '', x.objeto || '', x.situacao || '', (x.data || '').slice(0, 4), 'licitacao edital contrato obra prefeitura palmas fornecedor'], x.data || '', 1);
     });
+    // TCE-TO (contratos, licitações, diárias e servidores)
+    if (d.tce && d.tce.totais) {
+      var tce = d.tce, ftce = tce.fontes || {};
+      (tce.contratos.itens || []).forEach(function (x) {
+        add('TCE-TO', 'Contrato do TCE-TO', 'Contrato ' + x.numero + ' — ' + x.modalidade + ' (' + (x.finalidade || 'sem finalidade') + ')',
+          (x.objeto || '') + '. Vigência ' + dataBR(x.vigencia) + '. Status: ' + (x.status || 'não informado') + '. Valor ' + brl(x.valor) + '. Unidade: ' + (x.unidade || '') + '.',
+          ftce.contratos || 'https://transparencia.tceto.tc.br/contrato', 'tce',
+          [x.numero, x.modalidade || '', x.finalidade || '', x.objeto || '', x.status || '', (x.vigencia || '').slice(0, 4), 'tce tribunal de contas contrato tce-to'], x.vigencia || '', 1);
+      });
+      (tce.licitacoes.itens || []).forEach(function (x) {
+        add('TCE-TO', 'Licitação do TCE-TO', 'Licitação ' + x.numero + ' — ' + x.modalidade,
+          (x.objeto || '') + '. Situação: ' + (x.situacao || 'não informada') + '. Data: ' + dataBR(x.data) + '. Valor estimado ' + brl(x.valor) + '.',
+          ftce.licitacoes || 'https://transparencia.tceto.tc.br/licitacao', 'tce',
+          [x.numero, x.modalidade || '', x.situacao || '', x.objeto || '', (x.data || '').slice(0, 4), 'tce tribunal de contas licitacao edital tce-to'], x.data || '', 1);
+      });
+      (tce.diarias.itens || []).forEach(function (x) {
+        add('TCE-TO', 'Diária do TCE-TO', x.beneficiario + ' — ' + (x.destino || 'destino não informado'),
+          (x.historico || '') + '. Período ' + dataBR(x.saida) + ' a ' + dataBR(x.retorno) + '. Valor ' + brl(x.valor) + '. Unidade: ' + (x.unidade || '') + '.',
+          ftce.diarias || 'https://transparencia.tceto.tc.br/execucaoOrcamentaria/diaria', 'tce',
+          [x.beneficiario || '', x.cargo || '', x.unidade || '', x.destino || '', x.historico || '', x.portaria || '', 'tce tribunal de contas diaria viagem'], x.saida || '', 1);
+      });
+      (tce.servidores.itens || []).forEach(function (x) {
+        add('TCE-TO', 'Servidor do TCE-TO', x.nome + ' — ' + x.cargo,
+          'Lotação: ' + (x.lotacao || 'não informada') + '. Vínculo: ' + (x.vinculo || 'não informado') + '. Situação: ' + (x.situacao || 'não informada') + '. Ingresso: ' + dataBR(x.ingresso) + '.',
+          ftce.servidores || 'https://transparencia.tceto.tc.br/quadroservidor', 'tce',
+          [x.nome || '', x.cargo || '', x.lotacao || '', x.vinculo || '', 'tce tribunal de contas servidor quadro'], '', 0.95);
+        suger(x.nome, 'Servidor(a) do TCE-TO', x.nome);
+      });
+      suger('contratos do TCE-TO', 'Sugestão', 'contratos do TCE-TO');
+      suger('licitações do TCE-TO', 'Sugestão', 'licitações do TCE-TO');
+      suger('diárias do TCE-TO', 'Sugestão', 'diárias do TCE-TO');
+      suger('servidores do TCE-TO', 'Sugestão', 'servidores do TCE-TO');
+    }
+    // Contratos, sanções e folha da Prefeitura (Portal do Cidadão)
+    if (d.pcon && d.pcon.itens) {
+      d.pcon.itens.forEach(function (x) {
+        add('Contratos e sanções', 'Contrato da Prefeitura', 'Contrato ' + x.numero + '/' + x.ano + ' — ' + (x.orgao || ''),
+          (x.objeto || '') + '. Contratado: ' + (x.contratado || 'não informado') + '. Valor ' + brl(x.valor) + '. Situação: ' + (x.situacao || 'não informada') + '. Período ' + dataBR(x.inicio) + ' a ' + dataBR(x.fim) + '.',
+          'https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sgcontratos', 'palmas',
+          [x.numero || '', x.ano || '', x.orgao || '', x.contratado || '', x.objeto || '', x.situacao || '', 'contrato prefeitura palmas fornecedor licitacao'], x.data || '', 1);
+      });
+      (d.pcon.top_fornecedores || []).slice(0, 15).forEach(function (x) { suger(x.nome, 'Fornecedor de Palmas', x.nome); });
+      suger('contratos da Prefeitura de Palmas', 'Sugestão', 'contratos da Prefeitura');
+      suger('sanções administrativas de Palmas', 'Sugestão', 'sanções administrativas');
+    }
+    if (d.psanc && d.psanc.itens) {
+      d.psanc.itens.forEach(function (x) {
+        add('Contratos e sanções', 'Empresa sancionada', x.nome + (x.sancao ? ' — ' + x.sancao : ''),
+          'Sanção: ' + (x.sancao || 'não informada') + '. Período ' + dataBR(x.inicio) + ' a ' + dataBR(x.termino) + '. CNPJ ' + (x.cnpj || 'não informado') + '. ' + (x.descricao || '').slice(0, 320),
+          'https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sancoes_administrativas', 'palmas',
+          [x.nome || '', x.sancao || '', x.cnpj || '', x.descricao || '', 'sancao administrativa empresa punida impedimento multa suspensao prefeitura palmas'], x.inicio || '', 1.05);
+      });
+    }
+    if (d.pfolha && d.pfolha.totais) {
+      var pf = d.pfolha, prot = (pf.periodo && pf.periodo.rotulo) || '';
+      add('Salários e folha', 'Folha da Prefeitura', 'Folha de pagamento da Prefeitura de Palmas — ' + prot,
+        'Bruto ' + brl(pf.totais.folha_normal_bruto) + ' para ' + n(pf.totais.pessoas) + ' pessoas; líquido ' + brl(pf.totais.folha_normal_liquido) + '.',
+        pf.fonte || '', 'salarios', ['folha pagamento prefeitura palmas servidores', prot], '', 1.12);
+      (pf.top_pessoas || []).forEach(function (x) {
+        add('Salários e folha', 'Servidor da Prefeitura', x.nome + ' — ' + x.cargo + ' (' + x.orgao + ')',
+          'Lotação: ' + (x.lotacao || 'não informada') + '. Vínculo: ' + (x.vinculo || 'não informado') + '. Bruto ' + brl(x.bruto) + ', líquido ' + brl(x.liquido) + '. Mês: ' + prot + '.',
+          pf.fonte || '', 'salarios', [x.nome || '', x.cargo || '', x.orgao || '', x.lotacao || '', x.vinculo || '', 'folha servidor prefeitura palmas salario'], '', 0.95);
+        suger(x.nome, 'Servidor(a) da Prefeitura', x.nome);
+      });
+      suger('folha da Prefeitura de Palmas', 'Sugestão', 'folha da Prefeitura');
+    }
     // salários e folha
     (d.sal.cargos || []).forEach(function (x) {
       add('Salários e folha', 'Salário e verba', x.cargo + ' — ' + x.nome,
@@ -662,7 +792,8 @@
       ['emendas-to', 'Emendas para o Tocantins', 'Emendas parlamentares federais destinadas ao TO, por autor, área, tipo e valores.', 'emendas tocantins federais'],
       ['emendas-palmas', 'Emendas para Palmas', 'Emendas recebidas pela Prefeitura de Palmas.', 'emendas palmas prefeitura'],
       ['estado', 'Governo do TO — despesas, diárias e licitações', 'Despesas de 2026 por órgão, área e fornecedor; diárias; licitações do Estado.', 'governo estado tocantins despesas diárias licitações'],
-      ['palmas', 'Prefeitura de Palmas — despesas, diárias e licitações', 'Despesas, diárias e licitações da Prefeitura de Palmas.', 'prefeitura palmas despesas diárias licitações'],
+      ['palmas', 'Prefeitura de Palmas — despesas, diárias, licitações, contratos e sanções', 'Despesas, diárias, licitações, contratos, sanções administrativas e folha de pagamento da Prefeitura de Palmas.', 'prefeitura palmas despesas diárias licitações contratos sanções folha'],
+      ['tce', 'TCE-TO — contratos, licitações, diárias e servidores do Tribunal de Contas', 'Contratos, licitações, diárias e quadro de servidores do Tribunal de Contas do Estado do Tocantins.', 'tce tribunal de contas contratos licitações diárias servidores'],
       ['promessas', 'Promessas e fórum', 'O que cada vereador e deputado propôs e a situação oficial; fórum de recados.', 'promessas fórum recados propostas'],
       ['salarios', 'Salários e verbas', 'Subsídios de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara; verba de gabinete.', 'salários verbas subsídios folha gabinete'],
       ['fontes', 'Fontes e método', 'Fontes, limites, regra da coleta e canal de correção.', 'fontes método limites correção erro']
@@ -674,7 +805,10 @@
     [['salário governador', 'Sugestão'], ['salário vereador', 'Sugestão'], ['emendas para Palmas', 'Sugestão'],
      ['emendas federais para o TO', 'Sugestão'], ['diárias do Estado', 'Sugestão'], ['maiores despesas do Estado', 'Sugestão'],
      ['licitações do Estado', 'Sugestão'], ['proposições da Câmara', 'Sugestão'], ['comissões dos vereadores', 'Sugestão'],
-     ['eleitos em 2026', 'Sugestão'], ['folha da Câmara', 'Sugestão'], ['quem são os deputados federais do TO', 'Sugestão']
+     ['eleitos em 2026', 'Sugestão'], ['folha da Câmara', 'Sugestão'], ['quem são os deputados federais do TO', 'Sugestão'],
+     ['contratos do TCE-TO', 'Sugestão'], ['licitações do TCE-TO', 'Sugestão'], ['diárias do TCE-TO', 'Sugestão'],
+     ['servidores do TCE-TO', 'Sugestão'], ['contratos da Prefeitura de Palmas', 'Sugestão'],
+     ['sanções administrativas de Palmas', 'Sugestão'], ['folha da Prefeitura de Palmas', 'Sugestão']
     ].forEach(function (p) { suger(p[0], p[1], p[0]); });
 
     itens.forEach(docBase);
@@ -687,7 +821,9 @@
   }
   function carregarIndice() {
     if (BUSCA.p) return BUSCA.p;
-    BUSCA.p = carregarResumo().then(function (d) {
+    BUSCA.p = Promise.all([carregarResumo(), carregarExtras()]).then(function (r) {
+      var d = r[0], ex = r[1] || {};
+      d.tce = ex.tce; d.pcon = ex.pcon; d.psanc = ex.psanc; d.pfolha = ex.pfolha;
       BUSCA.idx = construirIndice(d);
       return BUSCA.idx;
     });
@@ -892,7 +1028,7 @@
       }
     }
     // folha da Câmara
-    if (d.folha && d.folha.totais && /(folha|quanto custa|equipe|assessoria|servidor|gabinete)/.test(fq) && /(camara|vereador|palmas|gabinete|servidor|folha)/.test(fq)) {
+    if (d.folha && d.folha.totais && /(folha|quanto custa|equipe|assessoria|servidor|gabinete)/.test(fq) && /(camara|vereador|palmas|gabinete|servidor|folha)/.test(fq) && !/prefeitura/.test(fq)) {
       var ft = d.folha.totais;
       addCard(cardResposta('Folha de pagamento da Câmara de Palmas — ' + esc((d.folha.periodo || {}).rotulo || ''),
         [linha('Vereador (subsídio base)', brl(ft.vereador_base), 'valor do cargo VEREADOR na folha da Câmara.'),
@@ -985,6 +1121,38 @@
           'Fonte: <a href="https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sglicitacoes" target="_blank" rel="noopener">Portal da Transparência da Prefeitura</a> · ' + rotaLink('palmas', 'ver licitações da Prefeitura')));
       }
     }
+    // TCE-TO
+    if (d.tce && d.tce.totais && /(tce|tribunal de contas)/.test(fq)) {
+      var tt = d.tce.totais;
+      addCard(cardResposta('TCE-TO — Tribunal de Contas do Estado do Tocantins',
+        [linha('Contratos', n(tt.contratos_qtd), 'valor total ' + brl(tt.contratos_valor) + ' (soma como publicada).'),
+         linha('Licitações', n(tt.licitacoes_qtd), 'valor estimado ' + brl(tt.licitacoes_estimado) + '.'),
+         linha('Diárias', n(tt.diarias_qtd), 'valor ' + brl(tt.diarias_valor) + '.'),
+         linha('Servidores ativos', n(tt.servidores_qtd), 'quadro de servidores do Tribunal.')],
+        'Fonte: <a href="https://transparencia.tceto.tc.br/" target="_blank" rel="noopener">Portal da Transparência do TCE-TO</a> · ' + rotaLink('tce', 'ver TCE-TO')));
+    }
+    // contratos da Prefeitura e sanções administrativas
+    if (d.pcon && d.pcon.totais && /(contrato|contratos|contratad|aditivo)/.test(fq) && (pq || !/tce|tribunal|estado|estadual/.test(fq))) {
+      var ct = d.pcon.totais, mc = (d.pcon.top_contratos || [])[0];
+      addCard(cardResposta('Contratos da Prefeitura de Palmas',
+        [linha('Contratos', n(ct.qtd), 'valor total ' + brl(ct.valor) + ' (soma como publicada no portal).'),
+         linha('Aditivos', n(ct.aditivos_qtd), 'valor ' + brl(ct.aditivos_valor) + '.'),
+         linha('Distratos', n(ct.distratos_qtd), ''),
+         linha('Maior contrato', esc(mc ? mc.contratado : 'não informado'), mc ? 'contrato ' + esc(mc.numero) + '/' + esc(mc.ano) + ' · ' + brl(mc.valor) : '')],
+        'Fonte: <a href="https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sgcontratos" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura</a>. A soma inclui valores muito acima do usual que estão publicados assim no portal. ' + rotaLink('palmas', 'ver contratos e sanções')));
+    }
+    if (d.psanc && d.psanc.totais && /(sancao|sancoes|sancionad|punid|impedimento|inidoneidade)/.test(fq)) {
+      addCard(cardResposta('Sanções administrativas da Prefeitura de Palmas',
+        [linha('Empresas sancionadas', n(d.psanc.totais.qtd), 'cada empresa pode ter mais de uma sanção.'),
+         linha('Por tipo de sanção', (d.psanc.categorias || []).slice(0, 4).map(function (c) { return esc(c.nome) + ': ' + n(c.valor); }).join(' · '), '')],
+        'Fonte: <a href="https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sancoes_administrativas" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura</a> · ' + rotaLink('palmas', 'ver as sanções')));
+    }
+    if (d.pfolha && d.pfolha.totais && /(folha|servidor|servidores|salario|remuneracao)/.test(fq) && (pq || /prefeitura/.test(fq)) && !/camara|vereador/.test(fq)) {
+      var pft = d.pfolha.totais;
+      addCard(cardResposta('Folha de pagamento da Prefeitura de Palmas — ' + esc((d.pfolha.periodo || {}).rotulo || ''),
+        [linha('Folha normal (bruto)', brl(pft.folha_normal_bruto), n(pft.pessoas) + ' pessoas; líquido ' + brl(pft.folha_normal_liquido) + '.')],
+        'Fonte: <a href="' + esc(d.pfolha.fonte) + '" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura</a> · ' + rotaLink('salarios', 'ver a folha da Prefeitura')));
+    }
     // proposições
     if (/(proposicao|proposicoes|projeto|projetos|requerimento|requerimentos|indicacao|indicacoes|homenagem|homenagens|voto|votos|materia|materias|proposta|propostas|\blei\b|\bleis\b)/.test(fq)) {
       var camQ = /(camara|vereador|vereadores|vereadora|palmas)/.test(fq);
@@ -1041,6 +1209,9 @@
       [/fornecedor|favorecido|quem recebe/, ['fornecedores da Prefeitura', 'favorecidos do Estado']],
       [/despesa|gasto|empenhado|pagou/, ['despesas do Estado', 'despesas da Prefeitura']],
       [/licitacao|edital|contrato|obra|pregao/, ['licitações do Estado', 'licitações da Prefeitura', 'licitações de saúde']],
+      [/tce|tribunal de contas/, ['contratos do TCE-TO', 'licitações do TCE-TO', 'diárias do TCE-TO', 'servidores do TCE-TO']],
+      [/contrato/, ['contratos do TCE-TO', 'contratos da Prefeitura', 'licitações do Estado']],
+      [/sancao|sancionad|punid|impedimento/, ['sanções administrativas de Palmas', 'contratos da Prefeitura']],
       [/vereador|camara/, ['vereadores de Palmas', 'proposições da Câmara', 'comissões dos vereadores', 'salário vereador']],
       [/deputad|aleto|assembleia/, ['deputados estaduais', 'proposições da Assembleia', 'deputados federais do TO', 'salário deputado estadual']],
       [/salario|subsidio|ganha|folha|verba|remuneracao/, ['salário governador', 'salário prefeito', 'folha da Câmara', 'salário deputado estadual']],
@@ -1054,7 +1225,7 @@
       var top = r.hits[0].e;
       if (top.c === 'Assembleia do TO' && Math.random() < 2) push('proposições da Assembleia');
     }
-    ['salário governador', 'emendas para Palmas', 'diárias do Estado', 'maiores despesas do Estado', 'proposições da Câmara', 'eleitos em 2026', 'salário vereador', 'folha da Câmara', 'comissões dos vereadores', 'licitações do Estado'].forEach(function (t) {
+    ['salário governador', 'emendas para Palmas', 'diárias do Estado', 'maiores despesas do Estado', 'proposições da Câmara', 'eleitos em 2026', 'salário vereador', 'folha da Câmara', 'comissões dos vereadores', 'licitações do Estado', 'contratos do TCE-TO', 'contratos da Prefeitura'].forEach(function (t) {
       if (out.length < 6) push(t);
     });
     return out.slice(0, 6);
@@ -1073,9 +1244,10 @@
   }
   function htmlRecs(ix) {
     var h = '<p class="rec-intro">Digite um nome, um órgão, uma empresa ou um assunto. A busca procura em <strong>' + n(ix.itens.length) +
-      ' registros</strong>: proposições, emendas, despesas, diárias, licitações, salários, folha, contatos, comissões e eleitos. Use as setas do teclado para escolher uma sugestão.</p>';
+      ' registros</strong>: proposições, emendas, despesas, diárias, licitações, contratos, sanções, salários, folha, TCE-TO, contatos, comissões e eleitos. Use as setas do teclado para escolher uma sugestão.</p>';
     h += recBloco('Pessoas', ['Rubens Uchôa', 'Karina Café', 'Marilon Barbosa', 'Professora Janad Valcari', 'Amélio Cayres', 'Alexandre Guimarães']);
     h += recBloco('Dinheiro público', ['emendas para Palmas', 'emendas federais para o TO', 'despesas do Estado', 'despesas da Prefeitura', 'diárias do Estado', 'licitações do Estado', 'folha da Câmara']);
+    h += recBloco('TCE-TO, contratos e sanções', ['contratos do TCE-TO', 'licitações do TCE-TO', 'diárias do TCE-TO', 'servidores do TCE-TO', 'contratos da Prefeitura', 'sanções administrativas de Palmas', 'folha da Prefeitura de Palmas']);
     h += recBloco('Trabalho na Câmara e na Assembleia', ['proposições da Câmara', 'proposições da Assembleia', 'projetos de lei', 'requerimentos', 'homenagens', 'comissões dos vereadores']);
     h += recBloco('Quem manda e quanto custa', ['salário governador', 'salário prefeito', 'salário vereador', 'salário deputado estadual', 'eleitos em 2026', 'deputados federais do TO']);
     h += recBloco('Temas e serviços públicos', ['saúde', 'educação', 'segurança', 'buraco / asfalto', 'iluminação', 'transporte / rodovias']);
@@ -1283,6 +1455,35 @@
   function ligarBuscador(prefixo) { criarBuscador(prefixo); }
 
   // --------------------------------------------------------------- páginas
+  function caixaFiltro(id, placeholder, opcoes) {
+    return '<div class="filtros"><input type="search" id="' + id + '-q" placeholder="' + esc(placeholder) + '" aria-label="' + esc(placeholder) + '">' +
+      (opcoes && opcoes.length ? '<select id="' + id + '-f" aria-label="Filtrar"><option value="">Todos</option>' +
+        opcoes.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>' : '') + '</div>';
+  }
+  function tabelaFiltravel(id, cfg) {
+    var box = el(id);
+    if (!box) return;
+    var inp = el(id + '-q'), sel = el(id + '-f'), lim = cfg.limite || 120;
+    function desenhar() {
+      var tk = inp ? tokens(inp.value || '') : [], fl = sel ? sel.value : '';
+      var arr = cfg.itens.filter(function (x) {
+        if (fl && cfg.filtro && cfg.filtro(x) !== fl) return false;
+        if (!tk.length) return true;
+        var s = norm(cfg.chaves(x));
+        for (var i = 0; i < tk.length; i++) { if (s.indexOf(tk[i]) < 0) return false; }
+        return true;
+      });
+      box.innerHTML = '<table><thead><tr>' + cfg.colunas.map(function (c) {
+        return c.num ? '<th class="num">' + esc(c.t) + '</th>' : '<th>' + esc(c.t) + '</th>';
+      }).join('') + '</tr></thead><tbody>' +
+        (arr.length ? arr.slice(0, lim).map(function (x) { return '<tr>' + cfg.linha(x) + '</tr>'; }).join('') : '<tr><td colspan="' + cfg.colunas.length + '">Nada encontrado.</td></tr>') +
+        '</tbody></table>' + (arr.length > lim ? '<p class="sem">Mostrando ' + lim + ' de ' + n(arr.length) + '. Refine a busca.</p>' : '');
+    }
+    if (inp) inp.addEventListener('input', desenhar);
+    if (sel) sel.addEventListener('change', desenhar);
+    desenhar();
+  }
+
   function paginaInicio() {
     return carregarResumo().then(function (d) {
       var te = d.te, td = d.td, pe = d.pe, pd = d.pd, tdia = d.tdia, cam = d.cam, al = d.al, sal = d.sal;
@@ -1305,6 +1506,14 @@
         card('Despesas da Prefeitura (movimentos)', compacto(pd.totais.empenhado), n(pd.totais.qtd) + ' lançamentos', 'k-b') +
         card('Proposições da Câmara (2025–2026)', n(cam.totais.qtd), 'sistema Nexlegis da Câmara', 'k-l') +
         card('Proposições da Assembleia (2025–2026)', n(al.totais.qtd), n(al.deputados.length) + ' deputados estaduais', 'k-h') +
+        '</div></section>';
+
+      h += '<section><span class="eye">Novidades no banco de dados</span><h2>TCE-TO e Portal do Cidadão de Palmas</h2>' +
+        '<p class="sub">Duas fontes oficiais novas já entram na coleta conferida e na busca.</p>' +
+        '<div class="cards">' +
+        '<a class="card k-t" href="#tce" style="text-decoration:none;display:block"><p class="rotulo">TCE-TO</p><p class="numero" style="font-size:1.12rem">Contratos, licitações, diárias e servidores</p><p class="nota">Tribunal de Contas do Estado do Tocantins — abrir aba</p></a>' +
+        '<a class="card k-p" href="#palmas" style="text-decoration:none;display:block"><p class="rotulo">Prefeitura de Palmas</p><p class="numero" style="font-size:1.12rem">Contratos e sanções administrativas</p><p class="nota">Portal do Cidadão da Prefeitura — abrir aba</p></a>' +
+        '<a class="card k-l" href="#salarios" style="text-decoration:none;display:block"><p class="rotulo">Folha da Prefeitura</p><p class="numero" style="font-size:1.12rem">Salários dos servidores municipais</p><p class="nota">Portal do Cidadão — abrir aba Salários</p></a>' +
         '</div></section>';
 
       h += '<section><span class="eye">Quem manda e quanto custa</span><h2>Governo, Prefeitura, Assembleia e Câmara</h2>' +
@@ -1450,8 +1659,8 @@
   }
 
   function paginaSalarios() {
-    return Promise.all([get('salarios.json'), get('aleto.json').catch(function () { return null; }), get('camara_proposicoes.json').catch(function () { return null; }), get('camara_folha.json').catch(function () { return null; })]).then(function (r) {
-      var s = r[0], al = r[1], cam = r[2], folha = r[3];
+    return Promise.all([get('salarios.json'), get('aleto.json').catch(function () { return null; }), get('camara_proposicoes.json').catch(function () { return null; }), get('camara_folha.json').catch(function () { return null; }), get('palmas_folha.json').catch(function () { return null; })]).then(function (r) {
+      var s = r[0], al = r[1], cam = r[2], folha = r[3], pfolha = r[4];
       var h = '<section><span class="eye">Quanto custa quem manda</span><h2>Salários e verbas de gabinete</h2>' +
         '<p class="sub">' + esc(s.observacao || '') + '</p>' +
         '<div class="tabela-wrap" style="max-height:none"><table><thead><tr><th>Cargo</th><th>Quem ocupa</th><th>Partido</th><th class="num">Subsídio mensal</th><th>Base legal e gabinete</th></tr></thead><tbody>' +
@@ -1490,6 +1699,30 @@
           }).join('') + '</tbody></table></div>' +
           '<p class="fonte">Fonte: <a href="' + esc(folha.fonte) + '" target="_blank" rel="noopener">Portal da Câmara de Palmas (folha de pagamento)</a>. Adiantamento de 13º na folha do mês: ' + brl(tf.adiantamento_13) + ' (contado à parte).</p></div></section>';
       }
+      if (pfolha && pfolha.totais) {
+        var tp = pfolha.totais;
+        h += '<section id="folha-prefeitura"><span class="eye">Portal do Cidadão · folha da Prefeitura</span><h2>Folha de pagamento da Prefeitura de Palmas — ' + esc(pfolha.periodo.rotulo) + '</h2>' +
+          '<p class="sub">' + esc(pfolha.observacao || '') + '</p>' +
+          '<div class="cards">' +
+          card('Folha normal (bruto)', brl(tp.folha_normal_bruto), n(tp.pessoas) + ' pessoas na folha normal.', 'k-p') +
+          card('Folha normal (líquido)', brl(tp.folha_normal_liquido), 'depois dos descontos legais.', 'k-l') +
+          card('Registros no mês', n(tp.linhas), 'inclui adiantamento de 13º e complementares.', 'k-t') +
+          '</div>' +
+          '<div class="duas"><div class="panel"><h3>Por órgão (folha normal, bruto)</h3>' + barras(pfolha.por_orgao, 'nome', 'valor', { limite: 12 }) + '</div>' +
+          '<div class="panel"><h3>Por cargo (top 12)</h3>' + barras(pfolha.por_cargo, 'nome', 'valor', { limite: 12 }) + '</div></div>' +
+          '<div class="panel"><h3>Tipos de pagamento no mês</h3>' +
+          '<div class="tabela-wrap" style="max-height:none"><table><thead><tr><th>Tipo</th><th class="num">Registros</th><th class="num">Bruto</th></tr></thead><tbody>' +
+          pfolha.por_tipo.map(function (t) { return '<tr><td>' + esc(t.nome) + '</td><td class="num">' + n(t.qtd) + '</td><td class="num">' + brl(t.bruto) + '</td></tr>'; }).join('') +
+          '</tbody></table></div>' +
+          '<p class="fonte">O adiantamento de 13º salário é metade do valor do mês seguinte; por isso aparece à parte, para não somar duas vezes.</p></div>' +
+          '<div class="panel"><h3>Maiores salários da folha normal (top 50)</h3>' +
+          '<p class="mut e">Valores brutos como publicados no portal; o líquido já tem os descontos. Pode incluir ajuda de custo, horas extras ou retroativos do mês.</p>' +
+          '<div class="tabela-wrap"><table><thead><tr><th>Nome na folha</th><th>Órgão</th><th>Cargo</th><th class="num">Bruto</th><th class="num">Líquido</th></tr></thead><tbody>' +
+          pfolha.top_pessoas.slice(0, 50).map(function (p) {
+            return '<tr><td>' + esc(p.nome) + '</td><td>' + esc(p.orgao) + '</td><td>' + esc(p.cargo) + '</td><td class="num">' + brl(p.bruto) + '</td><td class="num">' + brl(p.liquido) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<p class="fonte">Fonte: <a href="' + esc(pfolha.fonte) + '" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura de Palmas (servidores)</a>. O site mostra os 150 maiores salários na busca e os 50 maiores aqui; o portal tem a lista completa.</p></div></section>';
+      }
       if (al) {
         h += '<section><span class="eye">Junto com os dados</span><h2>Partido de cada deputado estadual</h2>' +
           '<p class="sub">Lista oficial da ALETO (dezembro de 2026). A partir de 1º/1/2027 toma posse a 11ª legislatura, eleita em outubro de 2026.</p>' +
@@ -1513,7 +1746,7 @@
       h += '<div class="panel"><h3>O que ainda não está nesta aba</h3><ul>' +
         '<li>A folha de pagamento nominal do Estado (com descontos e 13º) não é coletada: o portal do Estado bloqueia acesso automatizado.</li>' +
         '<li>A folha da ALETO tem captcha; o site mostra o subsídio fixado em lei.</li>' +
-        '<li>A folha da Câmara de Palmas é coletada (seção acima). A folha da Prefeitura de Palmas (servidores do Executivo) fica em portaldatransparencia.palmas.to.gov.br/folhapagamento, que não respondeu ao robô.</li>' +
+        '<li>A folha da Câmara e a folha da Prefeitura de Palmas são coletadas (seções acima). A da Prefeitura vem do Portal do Cidadão (mês mais recente publicado) e tem 150 maiores salários na busca.</li>' +
         '<li>Verba indenizatória/Codap dos vereadores fica no sistema Prodata (prodata.palmas.to.gov.br), que bloqueou o robô; a dos deputados estaduais está em PDF no site da ALETO. O site não lê esses PDFs.</li></ul></div>';
       return h;
     });
@@ -1836,8 +2069,10 @@
   }
 
   function paginaPalmas() {
-    return Promise.all([get('palmas_despesas.json'), get('palmas_diarias.json'), get('palmas_licitacoes.json')]).then(function (r) {
-      var d = r[0], dia = r[1], lic = r[2];
+    return Promise.all([get('palmas_despesas.json'), get('palmas_diarias.json'), get('palmas_licitacoes.json'),
+      get('palmas_contratos.json').catch(function () { return null; }),
+      get('palmas_sancoes.json').catch(function () { return null; })]).then(function (r) {
+      var d = r[0], dia = r[1], lic = r[2], con = r[3], san = r[4];
       var h = '<section><span class="eye">Poder Executivo municipal</span><h2>Prefeitura de Palmas</h2>' +
         '<p class="lead">Despesas, diárias e licitações da Prefeitura de Palmas. O prefeito é Eduardo Siqueira Campos (Podemos) e o vice é Pastor Carlos Eduardo (Agir). ' +
         'Os dados vêm do Portal da Transparência municipal e mostram os movimentos publicados no período de ' + esc(dataBR(d.totais.periodo[0])) + ' a ' + esc(dataBR(d.totais.periodo[1])) + '. ' +
@@ -1881,6 +2116,170 @@
             '</td><td>' + esc(x.objeto) + '</td><td>' + esc(x.situacao) + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
         fonte('Fonte oficial:', 'https://acessoainformacao.palmas.to.gov.br/cidadao/informacao/sglicitacoes') + '</div></section>';
+
+      if (con && con.totais) {
+        var ct = con.totais;
+        var atip = con.itens.filter(function (x) { return x.valor > 1e9; }).sort(function (a, b) { return b.valor - a.valor; });
+        h += '<section id="contratos-palmas"><span class="eye">Portal do Cidadão · contratos</span><h2>Contratos da Prefeitura de Palmas</h2>' +
+          '<p class="lead">Contratos firmados pela Prefeitura de Palmas, como o Portal do Cidadão publica (NucleoGov). Aditivos e distratos aparecem à parte para não somar duas vezes. Fonte oficial em cada lista.</p>' +
+          '<div class="cards">' +
+          card('Contratos', n(ct.qtd), 'valor total ' + brl(ct.valor) + ' (soma como publicada)', 'k-p') +
+          card('Aditivos', n(ct.aditivos_qtd), 'valor ' + brl(ct.aditivos_valor), 'k-t') +
+          card('Distratos', n(ct.distratos_qtd), 'contratos encerrados por distrato', 'k-o') +
+          card('Empresas sancionadas', san && san.totais ? n(san.totais.qtd) : '—', 'sanções administrativas publicadas', 'k-c') +
+          '</div>';
+        if (atip.length) {
+          h += '<p class="nota-alerta"><strong>Atenção aos valores:</strong> a soma inclui os valores exatamente como estão publicados no portal. ' +
+            n(atip.length) + ' contrato(s) têm valor muito acima do usual (o maior é o contrato ' + esc(atip[0].numero) + '/' + esc(atip[0].ano) + ', de ' + esc(atip[0].contratado || 'contratado não informado') + ', com ' + brl(atip[0].valor) + '). ' +
+            'Isso pode ser erro de lançamento no portal; confira na fonte oficial antes de usar o número.</p>';
+        }
+        h += '<div class="duas"><div class="panel"><h3>Por situação</h3>' + barras(con.por_situacao, 'nome', 'valor', { limite: 8, moeda: false }) + '</div>' +
+          '<div class="panel"><h3>Por órgão (valor)</h3>' + barras(con.por_orgao, 'nome', 'valor', { limite: 12 }) + '</div></div>' +
+          '<div class="panel"><h3>Maiores contratos</h3><ul class="item-lista">' +
+          con.top_contratos.slice(0, 8).map(function (x) {
+            return '<li class="k-p"><div class="il-corpo"><div class="il-topo"><span class="badge k-p">Contrato ' + esc(x.numero) + '/' + esc(x.ano) + '</span><span>' + esc(x.orgao) + '</span><span class="pill">' + esc(x.situacao) + '</span></div>' +
+              '<div class="il-tit">' + esc(x.contratado || 'Contratado não informado') + '</div><p class="il-x">' + esc(x.objeto) + (x.inicio ? ' · vigência ' + esc(dataBR(x.inicio)) + ' a ' + esc(dataBR(x.fim)) : '') + '</p></div>' +
+              '<b class="il-val">' + brl(x.valor) + '</b></li>';
+          }).join('') + '</ul></div>' +
+          '<div class="panel"><h3>Todos os contratos (' + n(ct.qtd) + ')</h3>' +
+          caixaFiltro('tab-pcon', 'Buscar por número, órgão, contratado ou objeto', con.por_situacao.map(function (s) { return s.nome; })) +
+          '<div class="tabela-wrap compacta" id="tab-pcon"></div>' +
+          fonte('Fonte oficial dos contratos:', con.fonte) + '</div></section>';
+      }
+      if (san && san.itens) {
+        h += '<section id="sancoes-palmas"><span class="eye">Portal do Cidadão · sanções</span><h2>Sanções administrativas da Prefeitura de Palmas</h2>' +
+          '<p class="lead">Empresas punidas pela Prefeitura de Palmas, com o tipo de sanção, o período e o link para a publicação oficial. Sanção administrativa é uma penalidade aplicada após processo administrativo; não é condenação judicial.</p>' +
+          '<div class="cards">' + san.categorias.slice(0, 5).map(function (c, i) {
+            return card(esc(c.nome), n(c.valor), 'empresas com essa sanção', ['k-p', 'k-c', 'k-t', 'k-y', 'k-h'][i] || 'k-o');
+          }).join('') + '</div>' +
+          '<div class="panel"><h3>Empresas sancionadas (' + n(san.totais.qtd) + ')</h3><ul class="item-lista">' +
+          san.itens.map(function (x) {
+            return '<li class="k-c"><div class="il-corpo"><div class="il-topo"><span class="badge k-c">' + esc(x.sancao) + '</span><span>' + esc(dataBR(x.inicio)) + ' a ' + esc(dataBR(x.termino)) + '</span>' + (x.cnpj ? '<span class="pill">CNPJ ' + esc(x.cnpj) + '</span>' : '') + '</div>' +
+              '<div class="il-tit">' + esc(x.nome) + '</div><p class="il-x">' + esc((x.descricao || '').slice(0, 420)) + ((x.descricao || '').length > 420 ? '…' : '') + '</p>' +
+              '<p class="il-fonte"><a href="' + esc(san.fonte) + '" target="_blank" rel="noopener">ver na fonte oficial</a>' + (x.link ? ' · ' + esc(x.link) : '') + '</p></div></li>';
+          }).join('') + '</ul>' +
+          fonte('Fonte oficial das sanções:', san.fonte) + '</div></section>';
+      }
+      setTimeout(function () {
+        if (con && con.itens) {
+          tabelaFiltravel('tab-pcon', {
+            itens: con.itens, limite: 150,
+            chaves: function (x) { return x.numero + ' ' + x.ano + ' ' + x.orgao + ' ' + x.contratado + ' ' + x.objeto + ' ' + x.situacao; },
+            filtro: function (x) { return x.situacao || 'Sem informação'; },
+            colunas: [{ t: 'Data' }, { t: 'Contrato' }, { t: 'Órgão e objeto' }, { t: 'Contratado' }, { t: 'Situação' }, { t: 'Valor', num: true }],
+            linha: function (x) {
+              return '<td>' + esc(dataBR(x.data)) + '</td><td><strong>' + esc(x.numero) + '/' + esc(x.ano) + '</strong></td><td>' + esc(x.orgao) + '<br><span class="pill">' + esc(x.objeto) + '</span></td>' +
+                '<td>' + esc(x.contratado || '—') + '</td><td>' + esc(x.situacao) + '</td><td class="num"><strong>' + brl(x.valor) + '</strong></td>';
+            }
+          });
+        }
+      }, 0);
+      return h;
+    });
+  }
+
+  function paginaTce() {
+    return get('tce_to.json').catch(function () { return null; }).then(function (d) {
+      if (!d || !d.totais) {
+        return '<section><div class="tce-hero"><h2>TCE-TO</h2><p class="aviso">Não foi possível carregar os dados do TCE-TO agora. Tente de novo em alguns segundos.</p></div></section>';
+      }
+      var t = d.totais, c = d.contratos, l = d.licitacoes, di = d.diarias, sv = d.servidores;
+      var fBase = d.fonte || 'https://transparencia.tceto.tc.br/';
+      var h = '<section><div class="tce-hero"><span class="eye">Controle externo · dados oficiais</span><h2>TCE-TO — Tribunal de Contas do Estado do Tocantins</h2>' +
+        '<p class="lead">O TCE-TO é o órgão que fiscaliza as contas e os gastos do Estado e dos municípios do Tocantins. Aqui estão os contratos, as licitações, as diárias e o quadro de servidores do próprio Tribunal, como publicados no Portal da Transparência do TCE-TO.</p></div>' +
+        '<div class="cards">' +
+        card('Contratos do TCE-TO', n(t.contratos_qtd), 'valor total ' + brl(t.contratos_valor), 'k-t') +
+        card('Licitações', n(t.licitacoes_qtd), 'valor estimado ' + brl(t.licitacoes_estimado), 'k-p') +
+        card('Diárias', n(t.diarias_qtd), 'valor ' + brl(t.diarias_valor), 'k-y') +
+        card('Servidores ativos', n(t.servidores_qtd), 'quadro de servidores do Tribunal', 'k-l') +
+        '</div>' +
+        '<p class="fonte">Somas e agrupamentos feitos por este site a partir das listas oficiais. Fonte oficial: <a href="' + esc(fBase) + '" target="_blank" rel="noopener">Portal da Transparência do TCE-TO</a>.</p></section>';
+
+      h += '<section id="tce-contratos"><span class="eye">TCE-TO · contratos</span><h2>Contratos do TCE-TO</h2>' +
+        '<div class="duas"><div class="panel"><h3>Por status</h3>' + barras(c.por_status, 'nome', 'valor', { limite: 6, moeda: false }) + '</div>' +
+        '<div class="panel"><h3>Por ano (valor)</h3>' + barras(c.por_ano, 'nome', 'valor', { limite: 10 }) + '</div></div>' +
+        '<div class="panel"><h3>Por modalidade (valor)</h3>' + barras(c.por_modalidade, 'nome', 'valor', { limite: 10 }) + '</div>' +
+        '<div class="panel"><h3>Maiores contratos</h3><ul class="item-lista">' +
+        c.itens.slice().sort(function (a, b) { return b.valor - a.valor; }).slice(0, 10).map(function (x) {
+          return '<li class="k-t"><div class="il-corpo"><div class="il-topo"><span class="badge k-t">' + esc(x.numero) + '</span><span>' + esc(x.modalidade) + '</span><span class="pill tce">' + esc(x.status) + '</span></div>' +
+            '<div class="il-tit">' + (x.finalidade ? esc(x.finalidade) + ' — ' : '') + esc(x.objeto) + '</div><p class="il-x">Vigência até ' + esc(dataBR(x.vigencia)) + ' · ' + esc(x.unidade) + '</p></div>' +
+            '<b class="il-val">' + brl(x.valor) + '</b></li>';
+        }).join('') + '</ul></div>' +
+        '<div class="panel"><h3>Todos os contratos (' + n(t.contratos_qtd) + ')</h3>' +
+        caixaFiltro('tab-tcec', 'Buscar por número, modalidade, finalidade ou objeto') +
+        '<div class="tabela-wrap compacta" id="tab-tcec"></div>' +
+        fonte('Fonte oficial dos contratos:', fBase + 'contrato') + '</div></section>';
+
+      h += '<section id="tce-licitacoes"><span class="eye">TCE-TO · licitações</span><h2>Licitações do TCE-TO</h2>' +
+        '<div class="duas"><div class="panel"><h3>Por modalidade</h3>' + barras(l.por_modalidade, 'nome', 'valor', { limite: 10, moeda: false }) + '</div>' +
+        '<div class="panel"><h3>Por situação</h3>' + barras(l.por_situacao, 'nome', 'valor', { limite: 8, moeda: false }) + '</div></div>' +
+        '<div class="panel"><h3>Todas as licitações (' + n(t.licitacoes_qtd) + ')</h3>' +
+        caixaFiltro('tab-tcel', 'Buscar por número, modalidade, situação ou objeto', l.por_modalidade.map(function (m) { return m.nome; })) +
+        '<div class="tabela-wrap compacta" id="tab-tcel"></div>' +
+        fonte('Fonte oficial das licitações:', fBase + 'licitacao') + '</div></section>';
+
+      h += '<section id="tce-diarias"><span class="eye">TCE-TO · diárias</span><h2>Diárias do TCE-TO</h2>' +
+        '<p class="lead">Diárias são valores pagos por dia para cobrir alimentação, transporte e estadia em viagem a serviço. Valor total ' + brl(t.diarias_valor) + ' em ' + n(t.diarias_qtd) + ' diárias.</p>' +
+        '<div class="duas"><div class="panel"><h3>Por unidade (valor)</h3>' + barras(di.por_unidade, 'nome', 'valor', { limite: 10 }) + '</div>' +
+        '<div class="panel"><h3>Por ano (valor)</h3>' + barras(di.por_ano, 'nome', 'valor', { limite: 8 }) + '</div></div>' +
+        '<div class="panel"><h3>Maiores diárias</h3><ul class="item-lista">' +
+        di.itens.slice().sort(function (a, b) { return b.valor - a.valor; }).slice(0, 10).map(function (x) {
+          return '<li class="k-y"><div class="il-corpo"><div class="il-topo"><span class="badge k-y">' + esc(x.beneficiario) + '</span><span>' + esc(x.cargo) + '</span></div>' +
+            '<div class="il-tit">' + esc(x.destino) + '</div><p class="il-x">' + esc(x.historico) + ' · ' + esc(dataBR(x.saida)) + ' a ' + esc(dataBR(x.retorno)) + ' · portaria ' + esc(x.portaria) + '</p></div>' +
+            '<b class="il-val">' + brl(x.valor) + '</b></li>';
+        }).join('') + '</ul></div>' +
+        '<div class="panel"><h3>Buscar diárias</h3>' + caixaFiltro('tab-tced', 'Buscar por beneficiário, destino, unidade ou histórico') +
+        '<div class="tabela-wrap compacta" id="tab-tced"></div>' +
+        fonte('Fonte oficial das diárias:', fBase + 'execucaoOrcamentaria/diaria') + '</div></section>';
+
+      h += '<section id="tce-servidores"><span class="eye">TCE-TO · pessoas</span><h2>Quadro de servidores do TCE-TO</h2>' +
+        '<p class="lead">Servidores ativos do Tribunal, com cargo, lotação, vínculo e data de ingresso. O portal não publica CPF nem salário individual nesta lista.</p>' +
+        '<div class="duas"><div class="panel"><h3>Por vínculo</h3>' + barras(sv.por_vinculo, 'nome', 'valor', { limite: 8, moeda: false }) + '</div>' +
+        '<div class="panel"><h3>Por lotação</h3>' + barras(sv.por_lotacao, 'nome', 'valor', { limite: 10, moeda: false }) + '</div></div>' +
+        '<div class="panel"><h3>Buscar servidores (' + n(t.servidores_qtd) + ')</h3>' +
+        caixaFiltro('tab-tces', 'Buscar por nome, cargo ou lotação', sv.por_vinculo.map(function (v) { return v.nome; })) +
+        '<div class="tabela-wrap compacta" id="tab-tces"></div>' +
+        fonte('Fonte oficial do quadro de servidores:', fBase + 'quadroservidor') + '</div></section>';
+
+      setTimeout(function () {
+        tabelaFiltravel('tab-tcec', {
+          itens: c.itens.slice().sort(function (a, b) { return (b.vigencia || '').localeCompare(a.vigencia || ''); }), limite: 150,
+          chaves: function (x) { return x.numero + ' ' + x.modalidade + ' ' + x.finalidade + ' ' + x.objeto + ' ' + x.status + ' ' + x.unidade; },
+          colunas: [{ t: 'Número' }, { t: 'Modalidade / finalidade' }, { t: 'Objeto' }, { t: 'Status' }, { t: 'Vigência' }, { t: 'Valor', num: true }],
+          linha: function (x) {
+            return '<td><strong>' + esc(x.numero) + '</strong></td><td>' + esc(x.modalidade) + '<br><span class="pill tce">' + esc(x.finalidade) + '</span></td><td>' + esc(x.objeto) + '</td>' +
+              '<td>' + esc(x.status) + '</td><td>' + esc(dataBR(x.vigencia)) + '</td><td class="num"><strong>' + brl(x.valor) + '</strong></td>';
+          }
+        });
+        tabelaFiltravel('tab-tcel', {
+          itens: l.itens.slice().sort(function (a, b) { return (b.data || '').localeCompare(a.data || ''); }), limite: 150,
+          chaves: function (x) { return x.numero + ' ' + x.modalidade + ' ' + x.situacao + ' ' + x.objeto; },
+          filtro: function (x) { return x.modalidade; },
+          colunas: [{ t: 'Data' }, { t: 'Número' }, { t: 'Modalidade' }, { t: 'Objeto' }, { t: 'Situação' }, { t: 'Valor estimado', num: true }],
+          linha: function (x) {
+            return '<td>' + esc(dataBR(x.data)) + '</td><td><strong>' + esc(x.numero) + '</strong></td><td>' + esc(x.modalidade) + '</td><td>' + esc(x.objeto) + '</td>' +
+              '<td>' + esc(x.situacao) + '</td><td class="num">' + brl(x.valor) + '</td>';
+          }
+        });
+        tabelaFiltravel('tab-tced', {
+          itens: di.itens.slice().sort(function (a, b) { return (b.saida || '').localeCompare(a.saida || ''); }), limite: 120,
+          chaves: function (x) { return x.beneficiario + ' ' + x.destino + ' ' + x.unidade + ' ' + x.historico + ' ' + x.portaria; },
+          colunas: [{ t: 'Beneficiário' }, { t: 'Cargo / unidade' }, { t: 'Destino e motivo' }, { t: 'Período' }, { t: 'Valor', num: true }],
+          linha: function (x) {
+            return '<td><strong>' + esc(x.beneficiario) + '</strong><br><span class="mut e">Portaria ' + esc(x.portaria) + '</span></td><td>' + esc(x.cargo) + '<br><span class="pill tce">' + esc(x.unidade) + '</span></td>' +
+              '<td>' + esc(x.destino) + '<br><span class="mut e">' + esc(x.historico) + '</span></td><td>' + esc(dataBR(x.saida)) + ' a ' + esc(dataBR(x.retorno)) + '</td><td class="num"><strong>' + brl(x.valor) + '</strong></td>';
+          }
+        });
+        tabelaFiltravel('tab-tces', {
+          itens: sv.itens, limite: 150,
+          chaves: function (x) { return x.nome + ' ' + x.cargo + ' ' + x.lotacao + ' ' + x.vinculo; },
+          filtro: function (x) { return x.vinculo; },
+          colunas: [{ t: 'Nome' }, { t: 'Cargo' }, { t: 'Lotação' }, { t: 'Vínculo' }, { t: 'Ingresso' }],
+          linha: function (x) {
+            return '<td><strong>' + esc(x.nome) + '</strong></td><td>' + esc(x.cargo) + '</td><td>' + esc(x.lotacao) + '</td><td><span class="pill tce">' + esc(x.vinculo) + '</span></td><td>' + esc(dataBR(x.ingresso)) + '</td>';
+          }
+        });
+      }, 0);
       return h;
     });
   }
@@ -1893,13 +2292,14 @@
         '<div class="panel"><h3>De onde vêm os dados</h3><ul>' +
         '<li><strong>Governo do Tocantins</strong>: Portal da Transparência do Tocantins (transparencia.to.gov.br), coletado por meio do espelho público Contas à Vista – Tocantins, que aponta o link oficial em cada linha.</li>' +
         '<li><strong>Emendas federais no Tocantins</strong>: Portal da Transparência Federal (via Contas à Vista).</li>' +
-        '<li><strong>Prefeitura de Palmas</strong>: Portal da Transparência da Prefeitura (API pública NucleoGov): emendas parlamentares, despesas, diárias e licitações.</li>' +
+        '<li><strong>Prefeitura de Palmas</strong>: Portal do Cidadão da Prefeitura (API pública NucleoGov): emendas parlamentares, despesas, diárias, licitações, contratos, aditivos, distratos, sanções administrativas e folha de pagamento dos servidores (mês mais recente).</li>' +
+        '<li><strong>Tribunal de Contas do Estado do TO (TCE-TO)</strong>: Portal da Transparência do TCE-TO (transparencia.tceto.tc.br), download público em CSV: contratos, licitações, diárias e quadro de servidores ativos do próprio Tribunal.</li>' +
         '<li><strong>Câmara de Palmas (2025–2026)</strong>: sistema legislativo Nexlegis (palmas.nexlegis.com.br), API pública: proposições, vereadores, fotos e presenças.</li>' +
         '<li><strong>Câmara de Palmas (2022–2024)</strong>: SAPL (sapl.palmas.to.leg.br), API pública.</li>' +
         '<li><strong>Folha de pagamento da Câmara de Palmas</strong>: portal oficial da Câmara (acessoainformacao.palmas.to.leg.br, sistema NucleoGov), API pública: subsídio dos vereadores, servidores e equipe de cada gabinete, mês a mês.</li>' +
         '<li><strong>Assembleia Legislativa do TO</strong>: página oficial de deputados (al.to.leg.br/perfil) e SAPL da ALETO (sapl.al.to.leg.br), API pública.</li>' +
         '<li><strong>Quem Resolve? (contatos, comissões e eleitos)</strong>: iniciativa cívica independente que reúne dados dos portais oficiais. O robô lê as páginas públicas do Tocantins: os 24 vereadores de Palmas, os 24 deputados estaduais, os 8 deputados federais, os eleitos de 2026 e os textos "Entenda". Cada parlamentar traz o link do perfil oficial; quando o Quem Resolve? divergir da fonte oficial, vale a fonte oficial.</li>' +
-        '<li><strong>Salários e verbas</strong>: leis, decretos e o Manual do Parlamentar, com o link de cada norma. O site não coletou a folha nominal.</li></ul></div>' +
+        '<li><strong>Salários e verbas</strong>: leis, decretos e o Manual do Parlamentar, com o link de cada norma; folha real da Câmara de Palmas e da Prefeitura de Palmas coletada dos portais oficiais.</li></ul></div>' +
         '<div class="panel"><h3>O que é soma feita por este site</h3>' +
         '<p>Somas e agrupamentos (por órgão, por área, por autor, por mês, por grupo) são contas feitas por este site a partir das listas oficiais. ' +
         'Onde existe um total publicado pelo próprio órgão, ele é mostrado como publicado. Um número calculado nunca é apresentado como se fosse publicado pelo órgão.</p></div>' +
@@ -1914,7 +2314,9 @@
         '<li>O SAPL da Câmara de Palmas tem proposições até 2024; as de 2025–2026 estão no Nexlegis.</li>' +
         '<li>O Nexlegis não informa o partido dos vereadores no cadastro; o site mostra a sigla quando a biografia oficial cita e avisa quando não cita. Para os 24 vereadores em exercício, o partido e as comissões aparecem no painel do Quem Resolve? (dados do portal oficial da Câmara, coletados em outubro de 2026). O site da Câmara (palmas.to.leg.br) também não mostra o partido nas páginas dos vereadores, e a filiação do SAPL está desatualizada.</li>' +
         '<li>Emendas de deputados estaduais (emendas estaduais) ainda não são coletadas: o sistema TransfereTO/SEPLAN não respondeu ao robô.</li>' +
-        '<li>Salários: o site mostra o subsídio fixado em lei/decreto e, para a Câmara de Palmas, a folha real publicada no portal (aba Salários). A folha do Estado bloqueia acesso automatizado; a da ALETO exige captcha; a da Prefeitura de Palmas (portaldatransparencia.palmas.to.gov.br/folhapagamento) não respondeu ao robô.</li>' +
+        '<li>Salários: o site mostra o subsídio fixado em lei/decreto e as folhas reais da Câmara de Palmas e da Prefeitura de Palmas (aba Salários). A folha da Prefeitura é do mês mais recente publicado no Portal do Cidadão; a busca guarda os 150 maiores salários e o portal tem a lista completa. A folha do Estado bloqueia acesso automatizado; a da ALETO exige captcha.</li>' +
+        '<li>Contratos da Prefeitura de Palmas: a soma total inclui valores exatamente como estão publicados no portal, e alguns contratos antigos têm valores muito acima do usual (ex.: contrato 015/2019, de R$ 201,9 bilhões). O site não corrige nem altera o valor oficial; mostra um aviso na aba Palmas. Somas de contratos sem esses registros não são feitas pelo site.</li>' +
+        '<li>Contratos do TCE-TO: o Tribunal publica 1.239 contratos com status e vigência; os valores são somados como publicados, sem correção. A hora das licitações vem malformada no CSV oficial e não é exibida.</li>' +
         '<li>Verba indenizatória dos deputados estaduais está publicada só em PDF no site da ALETO; o site não lê esses PDFs.</li>' +
         '<li>Fórum: os recados ficam numa tabela do Supabase (banco de dados online) e qualquer pessoa lê e escreve sem conta. O site não edita nem apaga; a remoção de recado irregular é feita pelo painel do projeto no Supabase.</li>' +
         '<li>Sites que não responderam ao robô (tempo esgotado) e ficaram fora: transparencia.to.gov.br, portaldatransparencia.palmas.to.gov.br, dadosabertos.palmas.to.gov.br, diariooficial.palmas.to.gov.br e legislativo.palmas.to.gov.br (portal antigo da Câmara).</li>' +
@@ -1924,10 +2326,11 @@
         '<li>Valor previsto de emenda não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.</li>' +
         '<li>Dado ausente não é falta: se o portal não registrou algo, o site não acusa ninguém.</li></ul></div>' +
         '<div class="panel"><h3>Mais fontes oficiais testadas para o banco de dados</h3>' +
-        '<p>O robô testou estas fontes públicas em 25/12/2026. As que responderam podem entrar nas próximas coletas; as que bloquearam o robô ficam como links para consulta manual. Nenhuma delas ainda alimenta os números desta versão.</p>' +
-        '<h4>Responderam e podem ser usadas</h4><ul>' +
-        '<li><a href="https://transparencia.tceto.tc.br/" target="_blank" rel="noopener">Tribunal de Contas do Estado do TO (TCE-TO)</a> — folha de servidores e membros, quadro de servidores, cargos comissionados, licitações, contratos, convênios e obras do próprio Tribunal.</li>' +
-        '<li><a href="https://acessoainformacao.palmas.to.gov.br/" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura de Palmas</a> — emendas estaduais recebidas, contratos, licitações, dispensas, sanções administrativas, servidores e padrão remuneratório.</li>' +
+        '<p>O robô testou estas fontes públicas em 25/12/2026. As duas primeiras (TCE-TO e Portal do Cidadão de Palmas) já estão integradas à coleta e ao site; as demais responderam e podem entrar nas próximas coletas. As que bloquearam o robô ficam como links para consulta manual.</p>' +
+        '<h4>Já integradas</h4><ul>' +
+        '<li><a href="https://transparencia.tceto.tc.br/" target="_blank" rel="noopener">Tribunal de Contas do Estado do TO (TCE-TO)</a> — contratos, licitações, diárias e quadro de servidores ativos do próprio Tribunal (CSV público). Folha de servidores e membros, cargos comissionados, convênios e obras ficam como links de consulta.</li>' +
+        '<li><a href="https://acessoainformacao.palmas.to.gov.br/" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura de Palmas</a> — contratos, aditivos, distratos, sanções administrativas e folha de pagamento dos servidores (API pública). Emendas estaduais recebidas, dispensas e padrão remuneratório ficam como links de consulta.</li>' +
+        '</ul><h4>Responderam e podem ser usadas nas próximas coletas</h4><ul>' +
         '<li><a href="https://legis.senado.leg.br/dadosabertos/" target="_blank" rel="noopener">Senado Federal — Dados Abertos</a> — senadores do TO, votações, matérias e discursos, em XML aberto.</li>' +
         '<li><a href="https://dadosabertos.camara.leg.br/" target="_blank" rel="noopener">Câmara dos Deputados — Dados Abertos</a> — API pública com deputados federais do TO, proposições, discursos e despesas da cota parlamentar.</li>' +
         '<li><a href="https://dadosabertos.tse.jus.br/" target="_blank" rel="noopener">TSE — Dados Abertos</a> — resultados das eleições de 2026 no TO, candidaturas, bens e prestação de contas de campanha.</li>' +
@@ -1976,6 +2379,7 @@
     'aleto': paginaAleto,
     'promessas': paginaPromessas,
     'salarios': paginaSalarios,
+    'tce': paginaTce,
     'buscar': paginaBuscar,
     'fontes': paginaFontes
   };
