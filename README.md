@@ -127,7 +127,7 @@ A barra **Menu** no topo tem três organizações, escolhidas em botões e guard
 
 ## Mais fontes oficiais testadas (candidatas ao banco)
 
-Teste feito pelo robô em 25/12/2026, sem chave e com o mesmo cliente HTTP da coleta. **TCE-TO** e **Portal do Cidadão
+Teste feito pelo robô em 25/12/2026, em duas rodadas, sem chave e com o mesmo cliente HTTP da coleta. **TCE-TO** e **Portal do Cidadão
 de Palmas** já foram integrados à coleta e ao site (contratos, aditivos, distratos, sanções, folha da Prefeitura, licitações,
 diárias e servidores do TCE); as demais ainda não entram nos números publicados. A lista também aparece na aba
 **Fontes e método**.
@@ -151,9 +151,27 @@ diárias e servidores do TCE); as demais ainda não entram nos números publicad
 - IBGE — API de localidades (servicodados.ibge.gov.br): população e lista dos 139 municípios do TO (o site principal do IBGE bloqueou o robô).
 - DATASUS (datasus.saude.gov.br): dados de saúde do TO e de Palmas.
 
+**Novas fontes que responderam (2ª rodada, 25/12/2026):**
+- CIGMA / SEMARH-TO (cigma.to.gov.br): dados ambientais do Estado — focos de queimadas, área queimada, desmatamento (DETER, PRODES e MapBiomas), CAR, autorização de exploração florestal e recursos hídricos; painéis com exportação CSV (ex.: ranking de desmatamento por município).
+- Prefeitura de Araguaína (transparencia.araguaina.to.gov.br): diárias, despesas, licitações, obras e Dados Abertos e Estatísticas (plataforma Barco Digital, API própria em api-araguaina.barcodigital.com.br).
+- Prefeitura de Gurupi (transparencia.gurupi.to.gov.br): despesas, diárias, licitações, contratos, folha e diário oficial.
+- Câmaras de Araguaína, Gurupi e Paraíso do TO (acessoainformacao.*.to.leg.br): sistema NucleoGov, o mesmo do Portal do Cidadão de Palmas; API pública respondeu.
+- Câmara de Porto Nacional (portonacional.to.leg.br): API pública Interlegis (processo legislativo, transparência, ouvidoria e /apidata).
+- TRE-TO — Dados Abertos (dadosabertos-api.tre-to.jus.br): API pública com metadados e consulta de processos.
+- IFTO — Portal de Dados Abertos (dados.ifto.edu.br, CKAN): docentes, cursos, disciplinas e setores.
+- UFT — Transparência (uft.edu.br/transparencia): respondeu; a página de dados precisa de conferência.
+- Defensoria Pública do TO — Dados Abertos (portaldatransparencia.defensoria.to.def.br): respondeu; a coleta dos arquivos precisa de conferência.
+- PNCP — API pública direta (pncp.gov.br/api): consulta de contratações e órgãos respondeu sem chave.
+- Compras.gov.br — API de Dados Abertos (dadosabertos.compras.gov.br): compras e contratos federais (SIASG), API REST pública.
+- TCU — Dados Abertos (portal.tcu.gov.br/dados-abertos): respondeu; os downloads ficam no dados.gov.br, que bloqueou o robô.
+- INPE — TerraBrasilis (terrabrasilis.dpi.inpe.br) e focos de queimadas em CSV (data.inpe.br/queimadas/dados-abertos).
+- Páginas de dados abertos do Gov.br que responderam: IBAMA, ICMBio, ANA, ANM, INCRA, DNIT, ANTT, FNDE, MEC, Ministério da Saúde e SNIS/Cidades. Os arquivos ficam no dados.gov.br, que bloqueou o robô; só entram depois de conferir o download direto. IBGE, TSE, ANEEL, INEP e CGU responderam de novo.
+
 **Bloquearam ou não responderam:** transparencia.to.gov.br, dadosabertos.palmas.to.gov.br, integracao.palmas.to.gov.br
 (API antiga da Prefeitura), diariooficial.to.gov.br, MPTO e TJTO (403), dados.gov.br e API do Portal da Transparência
-Federal (pedem chave), SIOPS e www.to.gov.br (tempo esgotado).
+Federal (pedem chave), SIOPS e www.to.gov.br (tempo esgotado). Na 2ª rodada: TRT da 10ª Região e ANATEL (403),
+FUNAI (401), Naturatins, ATR-TO, Jucetins, Tocantins Parcerias, SSP-TO e Receita Federal/CNPJ (tempo esgotado),
+API nova do DATASUS (conexão recusada).
 
 ## Limites conhecidos
 
