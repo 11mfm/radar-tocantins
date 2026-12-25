@@ -1,0 +1,26 @@
+name: Sincronizar arquivos do site
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Baixar pacote
+        run: |
+          curl -fsSL -H "Accept: application/octet-stream" -o pacote.tar.gz "https://filebin.net/radar-tocantins-20261225/radar-busca-20261225.tar.gz"
+          echo "8b125cd38844f333d4b16fba28848d3f873424e3c68d50da2ccb3ee1d9b50ac8  pacote.tar.gz" | sha256sum -c -
+          tar xzf pacote.tar.gz
+      - name: Publicar
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/sincronizar.yml
+          git add site/app.js site/estilo.css site/index.html README.md
+          git commit -m "feat: busca refinada no lugar da aba Pergunte (sem IA) e recomendacoes"
+          git pull --rebase --autostash origin main || true
+          git push HEAD:main
