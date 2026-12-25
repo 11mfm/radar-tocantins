@@ -1,7 +1,7 @@
 {
  "em_curso": null,
- "ultima": "2026-12-24T21:39",
- "resultado": "ok",
- "proximo": null,
- "falhas": 0
+ "ultima": "2026-12-24T22:22",
+ "resultado": "falha",
+ "proximo": "2026-12-25T01:29",
+ "falhas": 1
 }
