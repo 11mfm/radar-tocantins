@@ -1,0 +1,50 @@
+name: Sincronizar arquivos (temporário)
+on:
+  push:
+    paths:
+      - '.github/workflows/sincronizar.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Baixar pacote
+        run: |
+          curl -fsSL -H "Accept: application/octet-stream" -o /tmp/radar.tar.gz https://filebin.net/radar38d93r5/radar.tar.gz
+          echo "a0a3b4386326f812884e685d6bf236a9fad7042f58de6fe03040e26f3ee76593  /tmp/radar.tar.gz" | sha256sum -c -
+          rm -rf /tmp/pacote && mkdir -p /tmp/pacote
+          tar xzf /tmp/radar.tar.gz -C /tmp/pacote
+          cp /tmp/pacote/site/app.js site/app.js
+          cp /tmp/pacote/site/index.html site/index.html
+          cp /tmp/pacote/site/dados/fontes.json site/dados/fontes.json
+          cp /tmp/pacote/README.md README.md
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/app.js site/index.html site/dados/fontes.json README.md
+          git commit -m "Catálogo de fontes: 5ª rodada (693 fontes em 19 categorias)"
+          git push origin HEAD:main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: sincronizar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
