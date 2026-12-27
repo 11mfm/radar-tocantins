@@ -1,0 +1,56 @@
+name: Sincronizar arquivos (temporário)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sincronizar.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Baixar pacote e conferir hash
+        run: |
+          set -e
+          curl -fsSL -H "Accept: application/octet-stream" -o /tmp/radar2.tar.gz "https://filebin.net/radar38d93r6/radar2.tar.gz"
+          echo "0f40953a79b25b12dd0c9c2bcf3aed6485ae693c775e832994694fc91cb4048d  /tmp/radar2.tar.gz" | sha256sum -c -
+          rm -rf /tmp/pacote && mkdir -p /tmp/pacote
+          tar xzf /tmp/radar2.tar.gz -C /tmp/pacote
+      - name: Copiar arquivos, commitar e enviar
+        run: |
+          set -e
+          cp /tmp/pacote/README.md README.md
+          cp /tmp/pacote/coleta/coletar.py coleta/coletar.py
+          cp /tmp/pacote/coleta/agenda.py coleta/agenda.py
+          cp /tmp/pacote/.github/workflows/atualizar.yml .github/workflows/atualizar.yml
+          cp /tmp/pacote/.github/agenda.json .github/agenda.json
+          cp /tmp/pacote/site/app.js site/app.js
+          cp /tmp/pacote/site/index.html site/index.html
+          mkdir -p site/dados
+          cp /tmp/pacote/site/dados/*.json site/dados/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A README.md coleta .github/agenda.json .github/workflows/atualizar.yml site
+          if git diff --cached --quiet; then echo "nada a mudar"; else git commit -m "Integra portais NucleoGov do interior e corrige publicacao dos dados"; git push origin HEAD:main; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: sincronizar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
