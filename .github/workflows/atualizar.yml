@@ -28,6 +28,18 @@ jobs:
       - name: Decidir se é hora de coletar
         id: decide
         run: python3 coleta/agenda.py decidir >> "$GITHUB_OUTPUT"
+      # O plano sorteado precisa voltar para o repositório mesmo quando não é hora de coletar;
+      # senão cada disparo por hora sorteia um plano novo e a coleta quase nunca cai na hora certa.
+      - name: Salvar plano da agenda
+        if: always() && steps.decide.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/agenda.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore: atualizar plano da coleta"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME:-main}" || echo "aviso: não foi possível enviar a agenda"
       - name: Coletar dados oficiais
         id: coleta
         if: steps.decide.outputs.rodar == 'true'
@@ -39,7 +51,7 @@ jobs:
         if: steps.coleta.outcome == 'success'
         run: |
           ok=1
-          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara camara_proposicoes camara_folha aleto salarios tce_to palmas_contratos palmas_sancoes palmas_folha; do
+          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara camara_proposicoes camara_folha aleto salarios tce_to palmas_contratos palmas_sancoes palmas_folha nucleogov; do
             if [ ! -s "site/dados/$f.json" ]; then echo "FALTANDO: $f"; ok=0; fi
           done
           if [ "$ok" = "1" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "ok=0" >> "$GITHUB_OUTPUT"; fi
