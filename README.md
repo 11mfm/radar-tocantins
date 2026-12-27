@@ -38,6 +38,10 @@ próprio. O site não dá nota nem opinião.
 - Execução manual (`workflow_dispatch`) roda na hora e não mexe no sorteio.
 - Se a coleta falhar, ou se a conferência não achar algum arquivo obrigatório, o site **não publica**, fica com a
   última versão boa e a agenda registra falha (nova tentativa em 3 a 5 horas).
+- A coleta tem limite de **25 minutos** (`RADAR_PRAZO_MIN`, padrão 25), menor que o tempo máximo do job (40 min).
+  Se um portal oficial parar de responder, o robô desiste do bloco, registra o erro, termina a coleta e deixa a
+  agenda marcar falha; assim a execução não é cortada no meio pelo GitHub (o que impediria a nova tentativa).
+  Na folha da Câmara (portal NucleoGov), se o portal não responde num mês, o robô não repete a busca nos 12 meses.
 - `meta.json` guarda a data de cada arquivo de dados (`arquivos`) e se a coleta foi parcial (`parcial`).
 - No topo do site, o botão **Verificar dados novos** busca o `meta.json` mais novo; quando há coleta nova, o site
   limpa o cache do navegador e recarrega os dados. Cada arquivo de dados é pedido com a data da coleta no

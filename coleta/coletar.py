@@ -41,9 +41,20 @@ QUEMRESOLVE = "https://quemresolve.org"
 TCE_TO = "https://transparencia.tceto.tc.br"
 MESES = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
+# A coleta tem um limite de tempo (25 min por padrão) menor que o tempo máximo do job (40 min).
+# Assim, se um portal oficial parar de responder, a coleta termina com erro registrado em vez de
+# ser cortada no meio pelo GitHub (o que impediria a agenda de registrar a falha e a nova tentativa).
+PRAZO_MIN = float(os.environ.get("RADAR_PRAZO_MIN") or 25)
+PRAZO_FIM = None
+
 
 def log(*a):
     print("[coleta]", *a, file=sys.stderr, flush=True)
+
+
+def prazo_restante():
+    """Segundos que ainda faltam para o limite de tempo da coleta (None = sem limite)."""
+    return None if PRAZO_FIM is None else PRAZO_FIM - time.time()
 
 
 def baixar(url, dados=None, headers=None, timeout=90, tentativas=3):
@@ -55,14 +66,20 @@ def baixar(url, dados=None, headers=None, timeout=90, tentativas=3):
         h.setdefault("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
     ultimo = None
     for n in range(tentativas):
+        resta = prazo_restante()
+        if resta is not None and resta <= 5:
+            raise RuntimeError(f"prazo da coleta esgotado antes de {url[:90]}")
         try:
             req = urllib.request.Request(url, data=corpo, headers=h)
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(req, timeout=timeout if resta is None else max(5, min(timeout, resta))) as r:
                 return r.read()
         except Exception as e:  # noqa: BLE001
             ultimo = e
             log("falha", n + 1, url[:90], e)
-            time.sleep(2 + 2 * n)
+            pausa = 2 + 2 * n
+            if prazo_restante() is not None:
+                pausa = min(pausa, max(0, prazo_restante() - 3))
+            time.sleep(pausa)
     raise RuntimeError(f"nao foi possivel baixar {url}: {ultimo}")
 
 
@@ -1057,7 +1074,7 @@ def coletar_aleto():
 # 5. Folha de pagamento da Câmara de Palmas (portal NucleoGov da Câmara)
 # ---------------------------------------------------------------------------
 
-def ng_camara(acao, **params):
+def ng_camara(acao, timeout=90, tentativas=2, **params):
     """Chama uma ação da API do portal da Câmara de Palmas (NucleoGov).
 
     A API recebe POST /api com multi_request=true e params em JSON. Ex.:
@@ -1071,7 +1088,7 @@ def ng_camara(acao, **params):
         "Referer": PORTAL_CAMARA_FOLHA,
         "Origin": PORTAL_CAMARA,
     }
-    r = baixar_json(PORTAL_CAMARA + "/api", dados=dados, headers=headers, timeout=120)
+    r = baixar_json(PORTAL_CAMARA + "/api", dados=dados, headers=headers, timeout=timeout, tentativas=tentativas)
     if isinstance(r, list):
         return r[0] if r else []
     if isinstance(r, dict):
@@ -1087,11 +1104,14 @@ def coletar_camara_folha():
     for ano in (hoje.year, hoje.year - 1):
         inicio = hoje.month if ano == hoje.year else 12
         for mes in range(inicio, 0, -1):
+            resta = prazo_restante()
+            if resta is not None and resta <= 60:
+                raise RuntimeError("prazo da coleta esgotado ao procurar a folha da Camara")
             try:
-                r = ng_camara("sgservidores/listar", ano=str(ano), mes=str(mes), order={}, limit="0, 1")
+                # uma tentativa só: se o portal não responde, não adianta repetir para os 12 meses
+                r = ng_camara("sgservidores/listar", timeout=60, tentativas=1, ano=str(ano), mes=str(mes), order={}, limit="0, 1")
             except Exception as e:  # noqa: BLE001
-                log("aviso folha", ano, mes, repr(e))
-                continue
+                raise RuntimeError(f"portal da Camara sem resposta (mes {mes:02d}/{ano}): {e}")
             total = int(r.get("total") or 0) if isinstance(r, dict) else 0
             if total:
                 achado = (ano, mes, total)
@@ -2305,6 +2325,8 @@ def coletar_nucleogov():
 
 # ---------------------------------------------------------------------------
 def main():
+    global PRAZO_FIM
+    PRAZO_FIM = time.time() + PRAZO_MIN * 60
     os.makedirs(SAIDA, exist_ok=True)
     agora = datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
     erros = []
@@ -2315,6 +2337,11 @@ def main():
     if pedidos:
         blocos = [(n, f) for n, f in blocos if n in pedidos]
     for nome, fn in blocos:
+        resta = prazo_restante()
+        if resta is not None and resta <= 5:
+            log("prazo da coleta esgotado; bloco nao rodou:", nome)
+            erros.append({"bloco": nome, "erro": "prazo da coleta esgotado"})
+            continue
         try:
             fn()
         except Exception as e:  # noqa: BLE001
