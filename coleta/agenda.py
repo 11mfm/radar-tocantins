@@ -100,9 +100,16 @@ def decidir():
         }
 
     if e.get("em_curso"):
-        log("já existe coleta em curso desde", e["em_curso"])
-        print("rodar=false")
-        return
+        try:
+            inicio = datetime.fromisoformat(e["em_curso"])
+        except Exception:  # noqa: BLE001
+            inicio = None
+        # Uma coleta travada (execução cancelada ou sem registro de fim) não pode bloquear o robô para sempre.
+        if inicio and (local - inicio) < timedelta(minutes=90):
+            log("já existe coleta em curso desde", e["em_curso"])
+            print("rodar=false")
+            return
+        log("coleta em curso desde", e["em_curso"], "parece travada; seguindo")
 
     candidatos = []
     feitas = e.get("feitas", [])

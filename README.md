@@ -16,6 +16,7 @@ guia "Como criar o Radar da sua cidade" e com o visual e a estrutura inspirados 
 | Governo do TO | Despesas 2026 por órgão/área/fornecedor, diárias, licitações | Portal da Transparência do TO, PNCP |
 | Prefeitura de Palmas | Despesas (movimentos), diárias, licitações, contratos, aditivos, distratos e sanções administrativas | Portal do Cidadão da Prefeitura (NucleoGov) |
 | TCE-TO | Contratos, licitações, diárias e quadro de servidores ativos do Tribunal de Contas do Estado | Portal da Transparência do TCE-TO (CSV público) |
+| Municípios e câmaras do interior | Despesas, diárias, licitações, contratos, sanções, emendas e folha dos 41 portais NucleoGov confirmados (22 prefeituras e 19 câmaras); o que o portal não publica na API fica como "sem dados" | Portais de acesso à informação das prefeituras e câmaras (API pública NucleoGov) |
 | Promessas e fórum | O que cada vereador/deputado propôs e a situação oficial; fórum online (recados guardados no Supabase; leitura e escrita sem conta) | Nexlegis, SAPL ALETO, Supabase |
 | Salários e verbas | Subsídio de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara (vereadores e equipe de cada gabinete); folha da Prefeitura (servidores municipais, mês mais recente); verba de gabinete; partido de cada um | Leis, decretos, Manual do Parlamentar, portal da Câmara e Portal do Cidadão da Prefeitura (NucleoGov) |
 | Buscar | Busca em todos os dados sem IA: ranking por relevância, correção de digitação, respostas rápidas com os números oficiais, filtros por tipo, sugestões e pesquisas relacionadas | Todos os JSON do site |
@@ -29,7 +30,10 @@ próprio. O site não dá nota nem opinião.
 - O GitHub Actions dispara o fluxo **a cada hora** (`cron: '17 * * * *'`).
 - `coleta/agenda.py` decide se é hora de coletar: sorteia **1 ou 2 horários por dia**, com **mínimo de 4 horas**
   entre uma coleta e a seguinte. O estado fica em `.github/agenda.json`, versionado no repositório.
-- Se a coleta falhar, o robô agenda nova tentativa para **3 a 5 horas** depois.
+- O plano sorteado é gravado de volta no repositório logo após a decisão (`Salvar plano da agenda`), mesmo quando
+  não é hora de coletar; sem isso cada disparo por hora sorteava um plano novo.
+- Se a coleta falhar, o robô agenda nova tentativa para **3 a 5 horas** depois. Uma coleta marcada como em curso
+  por mais de 90 minutos é tratada como travada e não bloqueia as seguintes.
 - Execução manual (`workflow_dispatch`) roda na hora e não mexe no sorteio.
 - Se a coleta falhar ou faltar arquivo, o site **não publica** e fica com a última versão boa.
 
@@ -46,6 +50,7 @@ RADAR_AGENDA_ARQUIVO=/tmp/agenda.json python3 coleta/agenda.py concluir falha --
 - `site/dados/quemresolve.json` — contatos, partido, comissões, redes e temas dos vereadores de Palmas, dos deputados estaduais e federais do TO, eleitos de 2026 no TO e fontes oficiais dos textos "Entenda" (coletado de quemresolve.org).
 - `site/dados/tce_to.json` — contratos, licitações, diárias e servidores ativos do TCE-TO.
 - `site/dados/palmas_contratos.json`, `site/dados/palmas_sancoes.json`, `site/dados/palmas_folha.json` — contratos, aditivos, distratos, sanções administrativas e folha da Prefeitura de Palmas (Portal do Cidadão).
+- `site/dados/nucleogov.json` — resumo por portal dos 41 portais NucleoGov do interior (prefeituras e câmaras): despesas, diárias, licitações, contratos, sanções, emendas e folha, com os maiores itens e o link do portal.
 - Os quatro JSON novos são carregados sob demanda (aba ou busca), para o Início continuar leve.
 - `coleta/agenda.py` — sorteio de horários, intervalo mínimo e nova tentativa após falha.
 - `site/` — site estático (HTML + CSS + JS puro), sem build. Lê os JSON de `site/dados/`.
@@ -62,7 +67,7 @@ python3 -m http.server 3000 --directory site
 # abra http://localhost:3000
 ```
 
-Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `palmas_portal` (Portal do Cidadão: contratos, sanções e folha), `camara` (Câmara: SAPL + Nexlegis), `camara_folha` (folha da Câmara), `aleto` (Assembleia), `tce` (TCE-TO), `quemresolve` (contatos, comissões e eleitos do TO).
+Blocos: `to` (Governo do TO), `palmas` (Prefeitura), `palmas_portal` (Portal do Cidadão: contratos, sanções e folha), `camara` (Câmara: SAPL + Nexlegis), `camara_folha` (folha da Câmara), `aleto` (Assembleia), `tce` (TCE-TO), `quemresolve` (contatos, comissões e eleitos do TO), `nucleogov` (portais NucleoGov do interior: prefeituras e câmaras).
 `salarios.json` é regravado em toda execução.
 
 ## Publicar no GitHub Pages
@@ -248,6 +253,24 @@ BNDES (conexão recusada), Codevasf e Caixa (403), TST (202), CNJ/TRF1/STJ/MPF/A
 testados), SEFAZ-TO, PGE-TO, CGE-TO, SEPLAN-TO, SESAU-TO, SEDUC-TO, PM-TO, Bombeiros-TO, FAPT, Ruraltins, Adapec,
 Itertins, ATR-TO, Procon-TO e Casa Civil do TO (tempo esgotado) e o portal de Recursolândia (serviço indisponível).
 
+## Portais NucleoGov do interior (coleta integrada em 26/12/2026)
+
+O bloco `nucleogov` lê a API pública de todos os 41 portais NucleoGov confirmados no catálogo de fontes
+(`Prefeituras — Portal do Cidadão / acesso à informação` e `Câmaras — acesso à informação`): 22 prefeituras e
+19 câmaras, a mesma API do Portal do Cidadão de Palmas (`POST /api/<módulo>`, com `acao=listar` e paginação por
+`limit`). Para cada portal o robô coleta: despesas (empenhado, liquidado, pago, por órgão e maiores empenhos),
+diárias, licitações, contratos (com aditivos e distratos), sanções administrativas, emendas parlamentares
+(federal, estadual e municipal) e folha de pagamento do mês mais recente. Palmas reaproveita a folha já coletada
+nas abas próprias. Resultado na coleta de 26/12/2026: 30 portais com dados publicados (22 prefeituras e 8 câmaras);
+11 câmaras só declararam inexistência de sanções na API. Registros de "declaração de inexistência" (sanções, diárias,
+contratos, licitações, emendas) são separados dos dados e não entram nas contas.
+
+Observações da coleta: muitos portais publicam só parte dos módulos na API; 3 prefeituras têm despesas publicadas
+(Palmas, Palmeirópolis, Formoso do Araguaia) e 4 câmaras também; a folha só tem valores informados em Cariri do
+Tocantins (câmara), Palmas (prefeitura e câmara) e parcialmente em Formoso do Araguaia e Paranã (câmara);
+em Palmeirópolis o portal publica a folha de dez/2022 sem valores. Emendas parlamentares existem em todas as
+prefeituras (3 a 403 por portal) e em 1 câmara (Ponte Alta do Tocantins).
+
 ## Limites conhecidos
 
 - O Portal da Transparência do TO e o site do governo bloqueiam acesso automatizado de fora do Brasil. Por isso
@@ -274,7 +297,11 @@ Itertins, ATR-TO, Procon-TO e Casa Civil do TO (tempo esgotado) e o portal de Re
   dados abertos coletados.
 - Valor previsto não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.
 - Dado ausente não é falta: se o portal não registrou, o site não acusa.
-- O Contas à Vista limita cada consulta a 200 mil linhas; o coletor baixa 2026 em quatro trimestres.
+- Contas à Vista limita cada consulta a 200 mil linhas; o coletor baixa 2026 em quatro trimestres.
+- Portais NucleoGov do interior: o robô mostra o que cada portal publica na API, sem completar lacunas. Onde o portal
+  não publica despesas, diárias, contratos ou folha, a aba mostra "sem dados". Alguns desses portais (ex.: Goiatins)
+  publicam apenas a declaração de inexistência em contratos; outros não informam os valores de salário na folha.
+  Órgãos sem nome na API aparecem como "Órgão <código>".
 
 ## Correção de erros
 

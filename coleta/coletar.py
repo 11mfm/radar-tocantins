@@ -1789,6 +1789,515 @@ def coletar_palmas_portal():
 
 
 # ---------------------------------------------------------------------------
+# 9. Portais NucleoGov do interior do TO (prefeituras e câmaras do catálogo)
+#    Mesma API pública do Portal do Cidadão de Palmas: POST /api/<módulo>
+#    com acao=listar e paginação por limit="inicio, quantidade".
+# ---------------------------------------------------------------------------
+
+CATS_NUCLEOGOV = (
+    "Prefeituras — Portal do Cidadão / acesso à informação (NucleoGov)",
+    "Câmaras — acesso à informação (NucleoGov)",
+)
+MESES_ABREV = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+
+
+def ng_portais():
+    """Lista os portais NucleoGov confirmados no catálogo de fontes (site/dados/fontes.json)."""
+    with open(os.path.join(SAIDA, "fontes.json"), encoding="utf-8") as f:
+        cat = json.load(f)
+    portais = []
+    for c in cat.get("categorias", []):
+        if c.get("nome") not in CATS_NUCLEOGOV:
+            continue
+        tipo = "prefeitura" if c["nome"].startswith("Prefeituras") else "camara"
+        for it in c.get("itens", []):
+            nome = re.sub(r"^(Prefeitura|Câmara)\s+de\s+", "", it["nome"]).split(" — ")[0].strip()
+            base = it["url"].strip().rstrip("/")
+            portais.append({
+                "id": re.sub(r"[^a-z0-9]+", "-", norm_chave(nome).lower()).strip("-") + "-" + tipo,
+                "tipo": tipo, "nome": nome, "portal": base + "/",
+            })
+    return portais
+
+
+def ng_post(base, caminho, params, timeout=60):
+    headers = {
+        "X-NucleoGov-Services": "true",
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer": base + "/",
+        "Origin": base,
+    }
+    return baixar_json(base + "/api/" + caminho, dados=params, headers=headers, timeout=timeout, tentativas=2)
+
+
+def ng_listar(base, caminho, params=None, pagina=2000, timeout=60, teto=250000):
+    """Baixa todas as páginas de um módulo. Devolve (linhas, total informado, meta da 1ª resposta)."""
+    p0 = dict(params or {})
+    p0.setdefault("acao", "listar")
+    linhas, meta = [], {}
+    off = 0
+    while True:
+        p = dict(p0)
+        p["limit"] = f"{off}, {pagina}"
+        d = ng_post(base, caminho, p, timeout=timeout)
+        if isinstance(d, list):
+            lote, total = d, len(d)
+        elif isinstance(d, dict):
+            lote = d.get("dados") or d.get("data") or []
+            try:
+                total = int(d.get("total") or 0)
+            except (TypeError, ValueError):
+                total = 0
+        else:
+            lote, total = [], 0
+        if not meta and isinstance(d, dict):
+            meta = d
+        linhas.extend(lote)
+        if not lote or len(linhas) >= total or len(linhas) >= teto:
+            break
+        off += len(lote)
+        if len(lote) < pagina:
+            break
+    return linhas, total, meta
+
+
+def _iso_data(s):
+    s = str(s or "").strip()
+    m = re.match(r"^(\d{2})/(\d{2})/(\d{4})", s)
+    if m:
+        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
+    return m.group(0) if m else s[:10]
+
+
+def _limpo(s, n=300):
+    s = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _html.unescape(str(s or "")))).strip()
+    return s[:n]
+
+
+def _ng_despesas(resumo, linhas, nomes_orgao, portal):
+    if not linhas:
+        return None
+    por_mov = defaultdict(float)
+    por_orgao = defaultdict(float)
+    por_mes = defaultdict(float)
+    maiores = []
+    datas = []
+    for r in linhas:
+        if (r.get("tabela") or "") == "declaracoes":
+            continue
+        mov = str(r.get("movimento") or "").strip().title() or "Sem informação"
+        campo = {"Empenho": "valor_empenho", "Liquidado": "valor_liquidacao", "Liquidação": "valor_liquidacao",
+                 "Pagamento": "valor_pagamento", "Pago": "valor_pagamento"}.get(mov)
+        # o campo "valor" traz o valor do movimento; os campos específicos podem vir zerados
+        v = money(r.get("valor")) or money(r.get("valor_mov")) or (money(r.get(campo)) if campo else 0.0)
+        por_mov[mov] += v
+        d = _iso_data(r.get("data"))
+        if d:
+            datas.append(d)
+        if mov not in ("Empenho", "Empenhado"):
+            continue
+        cod = str(r.get("orgao") or "")
+        org = nomes_orgao.get(cod) or nomes_orgao.get(str(r.get("orgao_id") or "")) or ("Órgão " + cod if cod else "Sem informação")
+        por_orgao[org] += v
+        por_mes[d[:7]] += v
+        maiores.append({
+            "data": d, "orgao": org, "fornecedor": str(r.get("fornecedor") or "").strip(),
+            "empenho": str(r.get("numero") or r.get("empenho") or ""),
+            "valor": v, "descricao": _limpo(r.get("descricao"), 200), "fonte": portal,
+        })
+    maiores.sort(key=lambda x: -x["valor"])
+    return {
+        "qtd": len(linhas),
+        "empenhado": round(por_mov.get("Empenho", 0) + por_mov.get("Empenhado", 0), 2),
+        "liquidado": round(por_mov.get("Liquidado", 0) + por_mov.get("Liquidação", 0) + por_mov.get("Liquidacao", 0), 2),
+        "pago": round(por_mov.get("Pagamento", 0) + por_mov.get("Pago", 0), 2),
+        "periodo": [min(datas, default=""), max(datas, default="")],
+        "por_orgao": [{"orgao": k, "valor": round(v, 2)} for k, v in sorted(por_orgao.items(), key=lambda kv: -kv[1])[:12]],
+        "por_mes": [{"mes": k, "valor": round(v, 2)} for k, v in sorted(por_mes.items())],
+        "maiores": maiores[:15],
+    }
+
+
+def _ng_diarias(linhas, portal):
+    linhas = [r for r in linhas if (r.get("tabela") or "") != "declaracoes" and r.get("valor") not in (None, "")]
+    if not linhas:
+        return None
+    por_orgao = defaultdict(float)
+    maiores, datas = [], []
+    for r in linhas:
+        v = money(r.get("valor"))
+        org = str(r.get("orgao_nome") or r.get("orgao") or "Sem informação").strip() or "Sem informação"
+        por_orgao[org] += v
+        ini = _iso_data(r.get("data_inicio"))
+        if ini:
+            datas.append(ini)
+        maiores.append({
+            "orgao": org, "favorecido": str(r.get("favorecido") or "").strip(),
+            "cargo": str(r.get("cargo") or "").strip(), "inicio": ini, "fim": _iso_data(r.get("data_fim")),
+            "destino": str(r.get("destino") or r.get("cidade") or "Sem informação").strip(),
+            "qtd": num(r.get("quantidade")), "valor": v,
+            "descricao": _limpo(r.get("descricao"), 180), "fonte": portal,
+        })
+    maiores.sort(key=lambda x: -x["valor"])
+    return {
+        "qtd": len(linhas), "valor": round(sum(x["valor"] for x in maiores), 2),
+        "periodo": [min(datas, default=""), max(datas, default="")],
+        "por_orgao": [{"orgao": k, "valor": round(v, 2)} for k, v in sorted(por_orgao.items(), key=lambda kv: -kv[1])[:12]],
+        "maiores": maiores[:15],
+    }
+
+
+def _ng_licitacoes(linhas, portal):
+    linhas = [r for r in linhas if (r.get("tabela") or "") != "declaracoes" and not isinstance(r.get("situacao"), list)]
+    if not linhas:
+        return None
+    por_mod, por_sit = Counter(), Counter()
+    itens = []
+    for r in linhas:
+        mod = str(r.get("modalidade") or "Sem informação").strip() or "Sem informação"
+        sit = str(r.get("situacao") or "Sem informação").strip() or "Sem informação"
+        por_mod[mod] += 1
+        por_sit[sit] += 1
+        itens.append({
+            "numero": re.sub(r"<[^>]+>", "", str(r.get("label") or r.get("numero") or "")).strip(),
+            "modalidade": mod, "situacao": sit, "orgao": str(r.get("orgao") or "").strip(),
+            "data": _iso_data(r.get("data_publicacao") or r.get("data_abertura")),
+            "objeto": _limpo(r.get("descricao") or r.get("objeto"), 240),
+            "estimado": money(r.get("valor_estimado")), "homologado": money(r.get("valor_homologado")),
+        })
+    itens.sort(key=lambda x: (x["data"] or ""), reverse=True)
+    return {
+        "qtd": len(linhas),
+        "estimado": round(sum(x["estimado"] for x in itens), 2),
+        "homologado": round(sum(x["homologado"] for x in itens), 2),
+        "por_modalidade": [{"nome": k, "valor": v} for k, v in por_mod.most_common(12)],
+        "por_situacao": [{"nome": k, "valor": v} for k, v in por_sit.most_common(12)],
+        "itens": itens[:15],
+    }
+
+
+def _ng_contratos(linhas, portal):
+    linhas = [r for r in linhas if (r.get("tabela") or "") != "declaracoes" and str(r.get("tipo") or "") != "Declaração"
+              and not isinstance(r.get("situacao"), list)]
+    if not linhas:
+        return None
+    tipos = {(r.get("tipo") or "Contrato").strip() or "Contrato" for r in linhas}
+    if not any("Contrato" in t for t in tipos):
+        for r in linhas:
+            r["tipo"] = "Contrato"
+    por_sit, por_forn, por_ano = Counter(), defaultdict(float), defaultdict(float)
+    itens, n_adit, n_dist = [], 0, 0
+    v_adit, v_total = 0.0, 0.0
+    datas = []
+    for r in linhas:
+        tipo = (r.get("tipo") or "Contrato").strip()
+        valor = money(r.get("valor"))
+        if tipo != "Contrato":
+            if "Aditivo" in tipo:
+                n_adit += 1
+                v_adit += valor
+            elif "Distrato" in tipo:
+                n_dist += 1
+            continue
+        nomes = []
+        try:
+            for c in json.loads(r.get("contratados") or "[]"):
+                if c.get("nome"):
+                    nomes.append(str(c["nome"]).strip())
+        except Exception:  # noqa: BLE001
+            pass
+        contratado = "; ".join(nomes)
+        org = str(r.get("orgao") or "Sem informação").strip() or "Sem informação"
+        dt = _iso_data(r.get("data_publicacao") or r.get("data_firmatura"))
+        ano = str(r.get("ano") or (dt[:4] if dt else ""))
+        por_sit[str(r.get("situacao") or "Sem informação")] += 1
+        if contratado:
+            por_forn[contratado] += valor
+        if ano:
+            por_ano[ano] += valor
+        if dt:
+            datas.append(dt)
+        v_total += valor
+        itens.append({
+            "numero": str(r.get("numero") or ""), "ano": ano, "orgao": org,
+            "objeto": _limpo(r.get("objeto"), 240), "valor": valor, "data": dt,
+            "inicio": _iso_data(r.get("inicio_vigencia")), "fim": _iso_data(r.get("fim_vigencia")),
+            "situacao": str(r.get("situacao") or "").strip(), "contratado": contratado,
+        })
+    itens.sort(key=lambda x: -x["valor"])
+    return {
+        "qtd": len(itens), "valor": round(v_total, 2), "aditivos_qtd": n_adit,
+        "aditivos_valor": round(v_adit, 2), "distratos_qtd": n_dist,
+        "periodo": [min(datas, default=""), max(datas, default="")],
+        "por_situacao": [{"nome": k, "valor": v} for k, v in por_sit.most_common(10)],
+        "por_ano": [{"nome": k, "valor": round(v, 2)} for k, v in sorted(por_ano.items())],
+        "top_fornecedores": top(por_forn, 10),
+        "itens": itens[:20],
+    }
+
+
+def _ng_sancoes(base, portal):
+    d = ng_post(base, "sancoes_administrativas", {"acao": "buscaAvancada", "limit": "0, 1000"})
+    linhas = (d.get("dados") or []) if isinstance(d, dict) else (d if isinstance(d, list) else [])
+    if not linhas:
+        return None
+    cats = {"1": "Advertência", "2": "Multa", "3": "Impedimento de licitar e contratar",
+            "4": "Declaração de inidoneidade para licitar ou contratar", "5": "Suspensão"}
+    try:
+        cl = ng_post(base, "sancoes_administrativas", {"acao": "listarCategorias"})
+        if isinstance(cl, list) and cl:
+            cats = {str(x.get("id")): x.get("valor") for x in cl}
+    except Exception:  # noqa: BLE001
+        pass
+    sancoes, por_cat, declaracoes = [], Counter(), 0
+    for r in linhas:
+        ids = [x.strip() for x in str(r.get("categoria_id") or "").split(",") if x.strip()]
+        if not ids:
+            declaracoes += 1
+            continue
+        nomes_cat = [cats.get(i, i) for i in ids]
+        for c in nomes_cat:
+            por_cat[c] += 1
+        sancoes.append({
+            "nome": str(r.get("nome") or "").strip(), "cnpj": str(r.get("cpf_cnpj") or ""),
+            "inicio": _iso_data(r.get("inicio")), "termino": _iso_data(r.get("termino")),
+            "sancao": ", ".join(nomes_cat), "descricao": _limpo(r.get("descricao"), 500),
+            "link": r.get("link") or "",
+        })
+    sancoes.sort(key=lambda x: x["inicio"], reverse=True)
+    return {
+        "qtd": len(sancoes), "declaracoes": declaracoes,
+        "categorias": [{"nome": k, "valor": v} for k, v in por_cat.most_common()],
+        "itens": sancoes[:30],
+    }
+
+
+def _ng_emendas(base, portal):
+    status = {}
+    try:
+        st = ng_post(base, "emendas_parlamentares", {"acao": "listarStatusExecucao"})
+        if isinstance(st, list):
+            status = {str(x.get("id")): str(x.get("valor") or "") for x in st}
+    except Exception:  # noqa: BLE001
+        pass
+    itens, declaracoes = [], 0
+    for esfera, nome_esf in (("1", "Federal"), ("2", "Estadual"), ("3", "Municipal")):
+        try:
+            d = ng_post(base, "emendas_parlamentares", {"acao": "buscaAvancada", "esfera": esfera, "limit": "0, 1000"})
+        except Exception:  # noqa: BLE001
+            continue
+        for r in ((d.get("dados") or []) if isinstance(d, dict) else []):
+            if (r.get("tabela") or "") == "declaracoes" or not (r.get("autoria") or r.get("autor_nome") or r.get("numero")):
+                if r.get("objeto"):
+                    declaracoes += 1
+                continue
+            itens.append({
+                "esfera": nome_esf, "numero": str(r.get("numero") or ""), "ano": str(r.get("ano") or ""),
+                "autoria": str(r.get("autoria") or r.get("autor_nome") or "Sem informação").strip() or "Sem informação",
+                "partido": str(r.get("partido") or "").strip(), "tipo": _limpo(r.get("tipo") or r.get("tipo_autoria_descricao"), 60),
+                "funcao": str(r.get("funcao_governo") or "Sem informação").strip() or "Sem informação",
+                "objeto": _limpo(r.get("objeto"), 300),
+                "localidade": str(r.get("localidade_beneficiada") or "").strip(),
+                "responsavel": str(r.get("responsavel_execucao") or "").strip(),
+                "previsto": money(r.get("valor_previsto")), "realizado": money(r.get("valor_realizado")),
+                "status": status.get(str(r.get("status_execucao")), str(r.get("status_execucao") or "")),
+                "link": r.get("link") or "",
+            })
+    if not itens and not declaracoes:
+        return None
+    por_ano = defaultdict(lambda: {"qtd": 0, "previsto": 0.0, "realizado": 0.0})
+    por_autor = defaultdict(lambda: {"qtd": 0, "previsto": 0.0, "realizado": 0.0, "esfera": set()})
+    por_funcao = defaultdict(float)
+    for x in itens:
+        a = por_ano[x["ano"] or "Sem ano"]
+        a["qtd"] += 1
+        a["previsto"] += x["previsto"]
+        a["realizado"] += x["realizado"]
+        au = por_autor[x["autoria"]]
+        au["qtd"] += 1
+        au["previsto"] += x["previsto"]
+        au["realizado"] += x["realizado"]
+        au["esfera"].add(x["esfera"])
+        por_funcao[x["funcao"]] += x["previsto"]
+    itens.sort(key=lambda x: (-int(x["ano"] or 0), -x["previsto"]))
+    return {
+        "qtd": len(itens), "declaracoes": declaracoes,
+        "previsto": round(sum(x["previsto"] for x in itens), 2),
+        "realizado": round(sum(x["realizado"] for x in itens), 2),
+        "por_ano": [{"ano": k, "qtd": v["qtd"], "previsto": round(v["previsto"], 2), "realizado": round(v["realizado"], 2)}
+                    for k, v in sorted(por_ano.items(), reverse=True)],
+        "por_autor": [{"autor": k, "qtd": v["qtd"], "previsto": round(v["previsto"], 2), "realizado": round(v["realizado"], 2),
+                       "esfera": ", ".join(sorted(v["esfera"]))}
+                      for k, v in sorted(por_autor.items(), key=lambda kv: -kv[1]["previsto"])[:10]],
+        "por_funcao": top(por_funcao, 10),
+        "itens": itens[:25],
+    }
+
+
+def _ng_folha_de_linhas(linhas, meta, portal):
+    if not linhas:
+        return None
+    tipos = Counter(str(r.get("tipo") or "Sem informação").strip() or "Sem informação" for r in linhas)
+    normal = [r for r in linhas if str(r.get("tipo") or "").strip().lower() in ("folha normal", "mensal", "folha mensal")]
+    if not normal:
+        normal = linhas
+    por_orgao, por_cargo = defaultdict(float), defaultdict(float)
+    pessoas = set()
+    for r in normal:
+        if r.get("matricula"):
+            pessoas.add(str(r.get("matricula")))
+        por_orgao[str(r.get("orgao") or "Sem informação").strip() or "Sem informação"] += num(r.get("proventos"))
+        por_cargo[str(r.get("cargo") or "Sem informação").strip() or "Sem informação"] += num(r.get("proventos"))
+    top_pessoas = sorted([{
+        "nome": str(r.get("nome") or "").strip(), "orgao": str(r.get("orgao") or "").strip(),
+        "cargo": str(r.get("cargo") or "").strip(), "lotacao": str(r.get("lotacao") or r.get("local_trabalho") or "").strip(),
+        "vinculo": str(r.get("vinculo") or "").strip(), "bruto": money(r.get("proventos")), "liquido": money(r.get("liquido")),
+    } for r in normal], key=lambda p: -p["bruto"])
+    um = meta.get("ultimoMes") if isinstance(meta, dict) else None
+    ano, mes = "", ""
+    if isinstance(um, dict) and um.get("mes") and um.get("ano"):
+        ano, mes = str(um.get("ano")), int(um.get("mes"))
+    if not mes:
+        r0 = max(normal, key=lambda r: (str(r.get("ano") or ""), str(r.get("mes") or "").zfill(2)))
+        ano, mes = str(r0.get("ano") or ""), int(r0.get("mes") or 0) if str(r0.get("mes") or "").isdigit() else 0
+    rotulo = (f"{MESES_ABREV[mes]}/{ano}" if 1 <= mes <= 12 else (ano or ""))
+    bruto = round(sum(num(r.get("proventos")) for r in normal), 2)
+    return {
+        "linhas": len(linhas), "pessoas": len(pessoas),
+        "bruto": bruto,
+        "liquido": round(sum(num(r.get("liquido")) for r in normal), 2),
+        "valores_informados": bruto > 0,
+        "periodo": rotulo,
+        "por_tipo": [{"nome": k, "valor": v} for k, v in tipos.most_common(8)],
+        "por_orgao": top(por_orgao, 10), "por_cargo": top(por_cargo, 10),
+        "top_pessoas": top_pessoas[:15],
+    }
+
+
+def _ng_folha_palmas(pid):
+    """Aproveita a folha já coletada nas abas de Palmas (arquivos palmas_folha.json e camara_folha.json)."""
+    try:
+        if pid == "palmas-prefeitura":
+            with open(os.path.join(SAIDA, "palmas_folha.json"), encoding="utf-8") as f:
+                d = json.load(f)
+            t, per = d.get("totais", {}), d.get("periodo", {})
+            return {
+                "linhas": t.get("linhas", 0), "pessoas": t.get("pessoas", 0),
+                "bruto": t.get("folha_normal_bruto", 0), "liquido": t.get("folha_normal_liquido", 0),
+                "periodo": per.get("rotulo", ""),
+                "por_tipo": [{"nome": x["nome"], "valor": x["qtd"]} for x in d.get("por_tipo", [])[:8]],
+                "por_orgao": d.get("por_orgao", [])[:10],
+                "por_cargo": [{"nome": x["nome"], "valor": x["valor"]} for x in d.get("por_cargo", [])[:10]],
+                "top_pessoas": d.get("top_pessoas", [])[:15],
+            }
+        if pid == "palmas-camara":
+            with open(os.path.join(SAIDA, "camara_folha.json"), encoding="utf-8") as f:
+                d = json.load(f)
+            t, per = d.get("totais", {}), d.get("periodo", {})
+            return {
+                "linhas": t.get("linhas", 0), "pessoas": t.get("pessoas", 0),
+                "bruto": t.get("folha_normal_bruto", 0), "liquido": t.get("folha_normal_liquido", 0),
+                "periodo": per.get("rotulo", ""),
+                "por_tipo": [],
+                "por_orgao": [{"orgao": g["gabinete"], "valor": g["bruto"]} for g in d.get("gabinetes", [])[:10]],
+                "por_cargo": d.get("por_cargo", [])[:10],
+                "top_pessoas": [{"nome": x["nome"], "cargo": x["cargo"], "lotacao": x["lotacao"], "vinculo": x["vinculo"], "bruto": x["bruto"], "liquido": x["liquido"]}
+                                for x in d.get("itens", [])[:15]],
+            }
+    except Exception as e:  # noqa: BLE001
+        log("aviso folha Palmas", pid, e)
+    return None
+
+
+def coletar_portal_ng(p):
+    base, portal, pid = p["portal"].rstrip("/"), p["portal"], p["id"]
+    out = dict(p)
+    out["erros"] = []
+    log("NucleoGov", p["tipo"], p["nome"])
+
+    def tentar(nome, fn):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            log("aviso NucleoGov", p["nome"], nome, repr(e)[:160])
+            out["erros"].append(nome)
+            return None
+
+    linhas_diarias, nomes_orgao = [], {}
+    try:
+        linhas_diarias, _, _ = ng_listar(base, "sgdiarias/listar")
+        for r in linhas_diarias:
+            if r.get("orgao_id") and r.get("orgao_nome"):
+                nomes_orgao[str(r["orgao_id"])] = str(r["orgao_nome"]).strip()
+    except Exception as e:  # noqa: BLE001
+        log("aviso diarias", p["nome"], repr(e)[:120])
+        out["erros"].append("diarias")
+    out["diarias"] = _ng_diarias(linhas_diarias, portal)
+
+    linhas_desp = tentar("despesas", lambda: ng_listar(base, "sgdespesas/listar")[0])
+    out["despesas"] = _ng_despesas(out, linhas_desp or [], nomes_orgao, portal) if linhas_desp is not None else None
+
+    linhas_lic = tentar("licitacoes", lambda: ng_listar(base, "sglicitacoes/listar")[0])
+    out["licitacoes"] = _ng_licitacoes(linhas_lic or [], portal)
+
+    linhas_contr = tentar("contratos", lambda: ng_listar(base, "sgcontratos")[0])
+    out["contratos"] = _ng_contratos(linhas_contr or [], portal)
+
+    out["sancoes"] = tentar("sancoes", lambda: _ng_sancoes(base, portal))
+    out["emendas"] = tentar("emendas", lambda: _ng_emendas(base, portal))
+
+    if pid in ("palmas-prefeitura", "palmas-camara"):
+        out["folha"] = _ng_folha_palmas(pid)
+    else:
+        def _folha():
+            lf, _, mf = ng_listar(base, "sgservidores/listar")
+            return _ng_folha_de_linhas(lf, mf, portal)
+        out["folha"] = tentar("folha", _folha)
+
+    out["tem_dados"] = bool(
+        out.get("despesas") or out.get("diarias") or out.get("licitacoes") or out.get("contratos") or out.get("folha")
+        or (out.get("emendas") or {}).get("qtd")
+        or (out.get("sancoes") or {}).get("qtd")
+    )
+    return out
+
+
+def coletar_nucleogov():
+    """Portais NucleoGov do interior (prefeituras e câmaras) confirmados no catálogo de fontes."""
+    from concurrent.futures import ThreadPoolExecutor
+    portais = ng_portais()
+    log("NucleoGov: portais no catálogo", len(portais))
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        res = list(ex.map(coletar_portal_ng, portais))
+    res.sort(key=lambda x: (0 if x["tipo"] == "prefeitura" else 1, norm_chave(x["nome"])))
+    com = [x for x in res if x["tem_dados"]]
+
+    def somar(chave, campo):
+        return round(sum((x.get(chave) or {}).get(campo, 0) or 0 for x in res), 2)
+    escrever("nucleogov.json", {
+        "fonte": {"nome": "Portais NucleoGov — prefeituras e câmaras do Tocantins",
+                  "url": "https://acessoainformacao.palmas.to.gov.br/"},
+        "atualizado_em": datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds"),
+        "observacao": ("Dados que cada prefeitura e câmara do interior do TO publica na API pública do portal próprio (sistema NucleoGov, o mesmo do Portal do Cidadão de Palmas). "
+                       "O robô lê a API de cada portal; onde o portal não publica nada na API, aparece 'sem dados'. "
+                       "Os valores são os informados pelo portal, sem ajuste; cada portal oficial está linkado. Palmas já tem abas próprias com mais detalhe."),
+        "totais": {
+            "portais": len(res), "com_dados": len(com),
+            "prefeituras": sum(1 for x in res if x["tipo"] == "prefeitura"),
+            "camaras": sum(1 for x in res if x["tipo"] == "camara"),
+            "prefeituras_com_dados": sum(1 for x in res if x["tipo"] == "prefeitura" and x["tem_dados"]),
+            "camaras_com_dados": sum(1 for x in res if x["tipo"] == "camara" and x["tem_dados"]),
+            "despesas_empenhado": somar("despesas", "empenhado"),
+            "diarias_valor": somar("diarias", "valor"),
+            "contratos_valor": somar("contratos", "valor"),
+            "emendas_previsto": somar("emendas", "previsto"),
+        },
+        "portais": res,
+    })
+
+
+# ---------------------------------------------------------------------------
 def main():
     os.makedirs(SAIDA, exist_ok=True)
     agora = datetime.now(timezone(timedelta(hours=-3))).isoformat(timespec="seconds")
@@ -1796,7 +2305,7 @@ def main():
     pedidos = [a for a in sys.argv[1:] if not a.startswith("-")]
     blocos = [("to", coletar_to), ("palmas", coletar_palmas), ("palmas_portal", coletar_palmas_portal),
               ("camara", coletar_camara), ("camara_folha", coletar_camara_folha), ("aleto", coletar_aleto),
-              ("tce", coletar_tce), ("quemresolve", coletar_quemresolve)]
+              ("tce", coletar_tce), ("quemresolve", coletar_quemresolve), ("nucleogov", coletar_nucleogov)]
     if pedidos:
         blocos = [(n, f) for n, f in blocos if n in pedidos]
     for nome, fn in blocos:
@@ -1848,6 +2357,9 @@ def main():
             {"nome": "Portal do Cidadão da Prefeitura de Palmas (NucleoGov)",
              "url": PORTAL_PALMAS + "/cidadao/informacao/sgcontratos",
              "descricao": "Contratos, sanções administrativas e folha de pagamento dos servidores da Prefeitura de Palmas (API pública do portal)."},
+            {"nome": "Portais NucleoGov — prefeituras e câmaras do interior do Tocantins",
+             "url": "https://acessoainformacao.palmas.to.gov.br/",
+             "descricao": "Despesas, diárias, licitações, contratos, sanções, emendas e folha que cada prefeitura e câmara publica na API pública do próprio portal (mesmo sistema do Portal do Cidadão de Palmas). A lista de portais lidos está na aba Fontes e método."},
             {"nome": "Quem Resolve? — contatos, comissões e eleitos do Tocantins",
              "url": QUEMRESOLVE + "/",
              "descricao": "Iniciativa cívica independente que reúne dados dos portais oficiais: contatos, partido, comissões e temas dos 24 vereadores de Palmas, dos 24 deputados estaduais e dos 8 deputados federais do TO, eleitos de 2026 no TO e textos 'Entenda'. O robô lê as páginas públicas do Tocantins; quando divergir da fonte oficial, vale a fonte oficial."},

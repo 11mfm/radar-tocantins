@@ -264,6 +264,7 @@
     ['emendas-palmas', 'Emendas para Palmas'],
     ['estado', 'Governo do TO'],
     ['palmas', 'Prefeitura de Palmas'],
+    ['municipios', 'Municípios e câmaras do interior'],
     ['tce', 'TCE-TO'],
     ['promessas', 'Promessas e fórum'],
     ['salarios', 'Salários e verbas'],
@@ -275,12 +276,14 @@
     assunto: [
       ['Visão geral', ['inicio', 'buscar']],
       ['Dinheiro público', ['emendas-to', 'emendas-palmas', 'estado', 'palmas', 'tce']],
+      ['Interior do Tocantins', ['municipios']],
       ['Quem decide e quanto custa', ['camara', 'aleto', 'salarios']],
       ['Participação e método', ['promessas', 'fontes']]
     ],
     poder: [
       ['Estado do Tocantins', ['estado', 'aleto', 'emendas-to', 'tce']],
       ['Palmas', ['palmas', 'camara', 'emendas-palmas', 'promessas']],
+      ['Municípios e câmaras do interior', ['municipios']],
       ['Serviços', ['inicio', 'buscar', 'salarios', 'fontes']]
     ]
   };
@@ -2301,6 +2304,7 @@
         '<li><strong>Câmara de Palmas (2025–2026)</strong>: sistema legislativo Nexlegis (palmas.nexlegis.com.br), API pública: proposições, vereadores, fotos e presenças.</li>' +
         '<li><strong>Câmara de Palmas (2022–2024)</strong>: SAPL (sapl.palmas.to.leg.br), API pública.</li>' +
         '<li><strong>Folha de pagamento da Câmara de Palmas</strong>: portal oficial da Câmara (acessoainformacao.palmas.to.leg.br, sistema NucleoGov), API pública: subsídio dos vereadores, servidores e equipe de cada gabinete, mês a mês.</li>' +
+        '<li><strong>Prefeituras e câmaras do interior (NucleoGov)</strong>: 41 portais de acesso à informação confirmados no catálogo (22 prefeituras e 19 câmaras), no mesmo sistema do Portal do Cidadão de Palmas. O robô lê a API pública de cada um: despesas, diárias, licitações, contratos, sanções, emendas e folha. O que o portal não publica na API fica como "sem dados". Veja a aba <a href="#municipios">Municípios e câmaras do interior</a>.</li>' +
         '<li><strong>Assembleia Legislativa do TO</strong>: página oficial de deputados (al.to.leg.br/perfil) e SAPL da ALETO (sapl.al.to.leg.br), API pública.</li>' +
         '<li><strong>Quem Resolve? (contatos, comissões e eleitos)</strong>: iniciativa cívica independente que reúne dados dos portais oficiais. O robô lê as páginas públicas do Tocantins: os 24 vereadores de Palmas, os 24 deputados estaduais, os 8 deputados federais, os eleitos de 2026 e os textos "Entenda". Cada parlamentar traz o link do perfil oficial; quando o Quem Resolve? divergir da fonte oficial, vale a fonte oficial.</li>' +
         '<li><strong>Salários e verbas</strong>: leis, decretos e o Manual do Parlamentar, com o link de cada norma; folha real da Câmara de Palmas e da Prefeitura de Palmas coletada dos portais oficiais.</li></ul></div>' +
@@ -2496,12 +2500,225 @@
     });
   }
 
+  // ------------------------------------------------------------------ municípios e câmaras do interior (NucleoGov)
+  function paginaMunicipios() {
+    return get('nucleogov.json').then(function (d) {
+      var t = d.totais;
+      var h = '<section><span class="eye">Interior do Tocantins</span><h2>Municípios e câmaras do interior</h2>' +
+        '<p class="lead">Prefeituras e câmaras do Tocantins que usam o mesmo sistema do Portal do Cidadão de Palmas (NucleoGov). O robô lê a API pública de cada portal e mostra o que está publicado: despesas, diárias, licitações, contratos, emendas, folha de pagamento e sanções. Quando o portal não publica nada na API, aparece "sem dados". <a href="#palmas">Palmas</a> e <a href="#camara">a Câmara de Palmas</a> têm abas próprias com mais detalhe.</p>';
+      h += '<div class="cards">' +
+        card('Portais lidos', n(t.portais), n(t.prefeituras) + ' prefeituras e ' + n(t.camaras) + ' câmaras', 'k-l') +
+        card('Com dados publicados', n(t.com_dados), n(t.prefeituras_com_dados) + ' prefeituras e ' + n(t.camaras_com_dados) + ' câmaras', 'k-b') +
+        card('Despesas empenhadas', compacto(t.despesas_empenhado), 'soma do que os portais publicaram: ' + brl(t.despesas_empenhado), 'k-h') +
+        card('Diárias pagas', compacto(t.diarias_valor), 'soma do que os portais publicaram: ' + brl(t.diarias_valor), 'k-c') +
+        '</div>';
+      h += '<div class="filtros"><input type="search" id="f-mun" placeholder="Buscar município ou câmara" aria-label="Buscar município ou câmara"><select id="f-muntipo" aria-label="Tipo de portal"><option value="">Prefeituras e câmaras</option><option value="prefeitura">Só prefeituras</option><option value="camara">Só câmaras</option></select></div>' +
+        '<p class="sem" id="f-munconta"></p><div id="lista-mun"></div>' +
+        '<p class="fonte">Fonte: portais oficiais de acesso à informação das prefeituras e câmaras (sistema NucleoGov). Cada bloco linka o portal de origem. O robô não junta nomes nem corrige valores: mostra o que o portal informa. ' + esc(d.observacao || '') + '</p></section>';
+      setTimeout(function () {
+        var inp = el('f-mun'), sel = el('f-muntipo'), box = el('lista-mun'), conta = el('f-munconta');
+        function tab(cols, linhas) {
+          return '<div class="tabela-wrap"><table><thead><tr>' + cols.map(function (c) {
+            return '<th' + (c.num ? ' class="num"' : '') + '>' + c.t + '</th>';
+          }).join('') + '</tr></thead><tbody>' + linhas.map(function (x) {
+            return '<tr>' + cols.map(function (c) {
+              return '<td' + (c.num ? ' class="num"' : '') + '>' + c.f(x) + '</td>';
+            }).join('') + '</tr>';
+          }).join('') + '</tbody></table></div>';
+        }
+        function secao(titulo, corpo) {
+          return corpo ? '<div class="panel"><h3>' + titulo + '</h3>' + corpo + '</div>' : '';
+        }
+        function secaoDespesas(p) {
+          var x = p.despesas; if (!x) return '';
+          var s = '<div class="cards">' +
+            card('Empenhado', compacto(x.empenhado), brl(x.empenhado)) +
+            card('Liquidado', compacto(x.liquidado), brl(x.liquidado)) +
+            card('Pago', compacto(x.pago), brl(x.pago)) +
+            card('Lançamentos', n(x.qtd), (x.periodo && x.periodo[0]) ? dataBR(x.periodo[0]) + ' a ' + dataBR(x.periodo[1]) : '') +
+            '</div>';
+          if (x.por_orgao && x.por_orgao.length) s += '<h4>Por órgão (empenhado)</h4>' + barras(x.por_orgao, 'orgao', 'valor', { limite: 10 });
+          if (x.maiores && x.maiores.length) s += '<h4>Maiores empenhos</h4>' + tab([
+            { t: 'Data', f: function (r) { return esc(dataBR(r.data)); } },
+            { t: 'Órgão', f: function (r) { return esc(r.orgao); } },
+            { t: 'Fornecedor', f: function (r) { return esc(r.fornecedor); } },
+            { t: 'Descrição', f: function (r) { return esc(r.descricao); } },
+            { t: 'Valor', num: true, f: function (r) { return brl(r.valor); } }
+          ], x.maiores);
+          return secao('Despesas', s + fonte('Valores informados pelo portal oficial.', p.portal));
+        }
+        function secaoDiarias(p) {
+          var x = p.diarias; if (!x) return '';
+          var s = '<div class="cards">' +
+            card('Total de diárias', compacto(x.valor), brl(x.valor)) +
+            card('Lançamentos', n(x.qtd), (x.periodo && x.periodo[0]) ? dataBR(x.periodo[0]) + ' a ' + dataBR(x.periodo[1]) : '') +
+            '</div>';
+          if (x.por_orgao && x.por_orgao.length) s += '<h4>Por órgão</h4>' + barras(x.por_orgao, 'orgao', 'valor', { limite: 10 });
+          if (x.maiores && x.maiores.length) s += '<h4>Maiores diárias</h4>' + tab([
+            { t: 'Início', f: function (r) { return esc(dataBR(r.inicio)); } },
+            { t: 'Favorecido', f: function (r) { return esc(r.favorecido) + (r.cargo ? '<br><span class="pill">' + esc(r.cargo) + '</span>' : ''); } },
+            { t: 'Destino', f: function (r) { return esc(r.destino); } },
+            { t: 'Valor', num: true, f: function (r) { return brl(r.valor); } }
+          ], x.maiores);
+          return secao('Diárias', s + fonte('Valores informados pelo portal oficial.', p.portal));
+        }
+        function secaoLicitacoes(p) {
+          var x = p.licitacoes; if (!x) return '';
+          var s = '<div class="cards">' +
+            card('Licitações', n(x.qtd), 'processos publicados', 'k-l') +
+            card('Valor estimado', compacto(x.estimado), brl(x.estimado)) +
+            card('Valor homologado', compacto(x.homologado), brl(x.homologado), 'k-h') +
+            '</div>';
+          if (x.por_modalidade && x.por_modalidade.length) s += '<h4>Por modalidade (quantidade)</h4>' + barras(x.por_modalidade, 'nome', 'valor', { limite: 8, moeda: false });
+          if (x.itens && x.itens.length) s += '<h4>Últimas licitações</h4>' + tab([
+            { t: 'Data', f: function (r) { return esc(dataBR(r.data)); } },
+            { t: 'Número', f: function (r) { return esc(r.numero); } },
+            { t: 'Modalidade', f: function (r) { return esc(r.modalidade); } },
+            { t: 'Situação', f: function (r) { return esc(r.situacao); } },
+            { t: 'Objeto', f: function (r) { return esc(r.objeto); } },
+            { t: 'Estimado', num: true, f: function (r) { return brl(r.estimado); } },
+            { t: 'Homologado', num: true, f: function (r) { return brl(r.homologado); } }
+          ], x.itens);
+          return secao('Licitações', s + fonte('Dados informados pelo portal oficial.', p.portal));
+        }
+        function secaoContratos(p) {
+          var x = p.contratos; if (!x) return '';
+          var s = '<div class="cards">' +
+            card('Contratos', n(x.qtd), 'valor total: ' + brl(x.valor), 'k-l') +
+            card('Aditivos', n(x.aditivos_qtd), 'valor: ' + brl(x.aditivos_valor)) +
+            card('Distratos', n(x.distratos_qtd), 'contratos encerrados por acordo') +
+            '</div>';
+          if (x.top_fornecedores && x.top_fornecedores.length) s += '<h4>Maiores fornecedores</h4>' + barras(x.top_fornecedores, 'nome', 'valor', { limite: 10 });
+          if (x.itens && x.itens.length) s += '<h4>Maiores contratos</h4>' + tab([
+            { t: 'Ano', f: function (r) { return esc(r.ano); } },
+            { t: 'Número', f: function (r) { return esc(r.numero); } },
+            { t: 'Órgão', f: function (r) { return esc(r.orgao); } },
+            { t: 'Objeto', f: function (r) { return esc(r.objeto); } },
+            { t: 'Contratado', f: function (r) { return esc(r.contratado); } },
+            { t: 'Situação', f: function (r) { return esc(r.situacao); } },
+            { t: 'Valor', num: true, f: function (r) { return brl(r.valor); } }
+          ], x.itens);
+          return secao('Contratos', s + fonte('Dados informados pelo portal oficial.', p.portal));
+        }
+        function secaoEmendas(p) {
+          var x = p.emendas; if (!x) return '';
+          var s = '';
+          if (!x.qtd) {
+            if (!x.declaracoes) return '';
+            s = '<p class="sem">O portal declarou que não há emendas parlamentares no período consultado.</p>';
+          } else {
+            s = '<div class="cards">' +
+              card('Emendas', n(x.qtd), 'com autoria indicada', 'k-l') +
+              card('Previsto', compacto(x.previsto), brl(x.previsto)) +
+              card('Recebido (realizado)', compacto(x.realizado), brl(x.realizado), 'k-h') +
+              '</div>';
+            if (x.por_ano && x.por_ano.length) s += '<h4>Por ano</h4>' + tab([
+              { t: 'Ano', f: function (r) { return esc(r.ano); } },
+              { t: 'Emendas', num: true, f: function (r) { return n(r.qtd); } },
+              { t: 'Previsto', num: true, f: function (r) { return brl(r.previsto); } },
+              { t: 'Recebido', num: true, f: function (r) { return brl(r.realizado); } }
+            ], x.por_ano);
+            if (x.itens && x.itens.length) s += '<h4>Emendas listadas</h4>' + tab([
+              { t: 'Ano', f: function (r) { return esc(r.ano); } },
+              { t: 'Esfera', f: function (r) { return esc(r.esfera); } },
+              { t: 'Autoria', f: function (r) { return esc(r.autoria) + (r.partido ? ' <span class="pill">' + esc(r.partido) + '</span>' : ''); } },
+              { t: 'Objeto', f: function (r) { return esc(r.objeto); } },
+              { t: 'Previsto', num: true, f: function (r) { return brl(r.previsto); } },
+              { t: 'Recebido', num: true, f: function (r) { return brl(r.realizado); } }
+            ], x.itens);
+          }
+          return secao('Emendas parlamentares', s + fonte('Dados informados pelo portal oficial.', p.portal));
+        }
+        function secaoFolha(p) {
+          var x = p.folha; if (!x) return '';
+          var s = '<div class="cards">' +
+            card('Pessoas na folha', n(x.pessoas), (x.periodo ? 'mês de ' + esc(x.periodo) : '') + ' · ' + n(x.linhas) + ' linhas', 'k-l') +
+            card('Bruto', compacto(x.bruto), x.valores_informados ? brl(x.bruto) : 'o portal não informou os valores') +
+            card('Líquido', compacto(x.liquido), x.valores_informados ? brl(x.liquido) : 'o portal não informou os valores', 'k-h') +
+            '</div>';
+          if (!x.valores_informados) s += '<p class="sem">O portal publica os nomes, cargos e lotação, mas não informa os valores de salário nesta API.</p>';
+          if (x.por_orgao && x.por_orgao.length && x.valores_informados) s += '<h4>Por órgão (bruto)</h4>' + barras(x.por_orgao, 'nome', 'valor', { limite: 10 });
+          if (x.top_pessoas && x.top_pessoas.length) s += '<h4>Maiores salários brutos</h4>' + tab([
+            { t: 'Nome', f: function (r) { return esc(r.nome); } },
+            { t: 'Cargo', f: function (r) { return esc(r.cargo); } },
+            { t: 'Órgão / lotação', f: function (r) { return esc(r.orgao || r.lotacao || ''); } },
+            { t: 'Bruto', num: true, f: function (r) { return brl(r.bruto); } },
+            { t: 'Líquido', num: true, f: function (r) { return brl(r.liquido); } }
+          ], x.top_pessoas);
+          return secao('Folha de pagamento', s + fonte('Folha publicada pelo portal oficial, no mês mais recente que ele informa.', p.portal));
+        }
+        function secaoSancoes(p) {
+          var x = p.sancoes; if (!x) return '';
+          var s = '';
+          if (!x.qtd) {
+            if (!x.declaracoes) return '';
+            s = '<p class="sem">O portal declarou que não há empresas sancionadas no período consultado.</p>';
+          } else {
+            s = '<div class="cards">' + card('Sanções aplicadas', n(x.qtd), 'empresas punidas pelo município ou pela câmara', 'k-l') + '</div>' +
+              tab([
+                { t: 'Empresa', f: function (r) { return esc(r.nome) + (r.cnpj ? '<br><span class="pill">' + esc(r.cnpj) + '</span>' : ''); } },
+                { t: 'Sanção', f: function (r) { return esc(r.sancao); } },
+                { t: 'Início', f: function (r) { return esc(dataBR(r.inicio)); } },
+                { t: 'Término', f: function (r) { return esc(dataBR(r.termino)); } },
+                { t: 'Descrição', f: function (r) { return esc(r.descricao); } }
+              ], x.itens);
+          }
+          return secao('Sanções administrativas', s + fonte('Dados informados pelo portal oficial.', p.portal));
+        }
+        function portalHtml(p) {
+          var titulo = (p.tipo === 'prefeitura' ? 'Prefeitura de ' : 'Câmara de ') + esc(p.nome);
+          var tags = [];
+          if (p.despesas) tags.push('despesas');
+          if (p.diarias) tags.push('diárias');
+          if (p.licitacoes) tags.push('licitações');
+          if (p.contratos) tags.push('contratos');
+          if (p.emendas && p.emendas.qtd) tags.push('emendas');
+          if (p.folha) tags.push('folha');
+          if (p.sancoes && p.sancoes.qtd) tags.push('sanções');
+          var corpo = secaoDespesas(p) + secaoDiarias(p) + secaoLicitacoes(p) + secaoContratos(p) + secaoEmendas(p) + secaoFolha(p) + secaoSancoes(p);
+          if (!corpo) {
+            corpo = '<p class="sem">O portal não publicou dados destes módulos na API pública. Consulte o portal oficial.</p>' +
+              joinDecl(p);
+          }
+          if (p.erros && p.erros.length) {
+            corpo += '<p class="sem"><span class="pill alerta">Falhou nesta coleta</span> ' + esc(p.erros.join(', ')) + '. O robô tenta de novo na próxima coleta.</p>';
+          }
+          return '<details class="panel"><summary>' + titulo +
+            ' <span class="pill">' + (p.tipo === 'prefeitura' ? 'Prefeitura' : 'Câmara') + '</span>' +
+            tags.map(function (t) { return ' <span class="pill">' + t + '</span>'; }).join('') + '</summary>' +
+            '<p class="fonte"><a href="' + esc(p.portal) + '" target="_blank" rel="noopener">Abrir o portal oficial</a></p>' + corpo + '</details>';
+        }
+        function joinDecl(p) {
+          var s = '';
+          if (p.emendas && p.emendas.declaracoes && !p.emendas.qtd) s += '<p class="sem">Emendas: o portal declarou que não há emendas no período.</p>';
+          if (p.sancoes && p.sancoes.declaracoes && !p.sancoes.qtd) s += '<p class="sem">Sanções: o portal declarou que não há empresas sancionadas no período.</p>';
+          return s;
+        }
+        function desenhar() {
+          var tk = tokens(inp.value || ''), tipo = sel.value;
+          var arr = d.portais.filter(function (p) {
+            if (tipo && p.tipo !== tipo) return false;
+            if (!tk.length) return true;
+            var s = norm((p.tipo === 'prefeitura' ? 'prefeitura ' : 'camara ') + p.nome);
+            for (var i = 0; i < tk.length; i++) { if (s.indexOf(tk[i]) < 0) return false; }
+            return true;
+          });
+          conta.textContent = arr.length === d.portais.length ? d.portais.length + ' portais' : arr.length + ' de ' + d.portais.length + ' portais';
+          box.innerHTML = arr.map(portalHtml).join('') || '<p class="sem">Nenhum portal encontrado com esse nome.</p>';
+        }
+        inp.addEventListener('input', desenhar); sel.addEventListener('change', desenhar); desenhar();
+      }, 0);
+      return h;
+    });
+  }
+
   var ROTAS = {
     'inicio': paginaInicio,
     'emendas-to': paginaEmendasTo,
     'emendas-palmas': paginaEmendasPalmas,
     'estado': paginaEstado,
     'palmas': paginaPalmas,
+    'municipios': paginaMunicipios,
     'camara': paginaCamara,
     'aleto': paginaAleto,
     'promessas': paginaPromessas,
