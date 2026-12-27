@@ -51,7 +51,7 @@ jobs:
         if: steps.coleta.outcome == 'success'
         run: |
           ok=1
-          for f in meta to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara camara_proposicoes camara_folha aleto salarios tce_to palmas_contratos palmas_sancoes palmas_folha nucleogov; do
+          for f in meta fontes to_emendas to_despesas to_diarias to_licitacoes palmas_emendas palmas_despesas palmas_diarias palmas_licitacoes camara camara_proposicoes camara_folha aleto salarios tce_to palmas_contratos palmas_sancoes palmas_folha nucleogov quemresolve; do
             if [ ! -s "site/dados/$f.json" ]; then echo "FALTANDO: $f"; ok=0; fi
           done
           if [ "$ok" = "1" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "ok=0" >> "$GITHUB_OUTPUT"; fi
@@ -67,7 +67,8 @@ jobs:
       - name: Registrar resultado na agenda
         if: always() && steps.coleta.outcome != 'skipped'
         env:
-          RESULTADO: ${{ steps.coleta.outcome == 'success' && 'ok' || 'falha' }}
+          # Só é 'ok' se a coleta e a conferência dos arquivos passarem; senão agenda nova tentativa.
+          RESULTADO: ${{ (steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1') && 'ok' || 'falha' }}
         run: |
           python3 coleta/agenda.py concluir "$RESULTADO"
           git config user.name "github-actions[bot]"
