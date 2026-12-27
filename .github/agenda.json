@@ -4,10 +4,10 @@
   "2026-12-27T23:00"
  ],
  "feitas": [],
- "proximo": "2026-12-27T13:19",
+ "proximo": null,
  "em_curso": null,
- "ultima": "2026-12-27T10:04",
+ "ultima": "2026-12-27T10:25",
  "ultima_tentativa": "2026-12-26T21:45",
- "resultado": "falha",
- "falhas": 1
+ "resultado": "ok",
+ "falhas": 0
 }
