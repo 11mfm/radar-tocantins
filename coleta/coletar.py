@@ -96,6 +96,12 @@ def money(v):
     return round(num(v), 2)
 
 
+def limpar_texto(v):
+    """Devolve texto limpo; descarta valores que alguns sistemas mandam como texto ('undefined', 'null')."""
+    s = str(v or "").strip()
+    return "" if s.lower() in ("undefined", "null", "none", "nan") else s
+
+
 def escrever(nome, obj):
     os.makedirs(SAIDA, exist_ok=True)
     caminho = os.path.join(SAIDA, nome)
@@ -872,8 +878,8 @@ def enriquecer_vereadores(saida):
                 "id": v.get("id"), "nome": v.get("nome_exibicao") or nome,
                 "nome_completo": v.get("nome") or "",
                 "partido": partido_da_biografia(v.get("biografia") or det.get("biografia") or ""),
-                "foto": det.get("avatar") or (det.get("foto") or {}).get("url") or "",
-                "email": det.get("email_publico") or v.get("email_publico") or "",
+                "foto": limpar_texto(det.get("avatar") or (det.get("foto") or {}).get("url") or ""),
+                "email": limpar_texto(det.get("email_publico") or v.get("email_publico") or ""),
                 "presencas": det.get("presencas") or [],
                 "total": r.get("total", 0), "por_grupo": r.get("por_grupo", {}),
                 "por_ano": r.get("por_ano", {}),
@@ -2323,8 +2329,19 @@ def main():
     except Exception as e:  # noqa: BLE001
         log("ERRO ao gravar salarios.json", repr(e))
         erros.append({"bloco": "salarios", "erro": str(e)})
+    arquivos = {}
+    for nome in sorted(os.listdir(SAIDA)):
+        if nome.endswith(".json") and nome != "meta.json":
+            try:
+                arquivos[nome] = datetime.fromtimestamp(
+                    os.path.getmtime(os.path.join(SAIDA, nome)), timezone(timedelta(hours=-3))
+                ).isoformat(timespec="seconds")
+            except OSError:
+                pass
     escrever("meta.json", {
         "gerado_em": agora,
+        "parcial": bool(pedidos),
+        "arquivos": arquivos,
         "repo": repo,
         "fontes": [
             {"nome": "Contas à Vista – Tocantins",

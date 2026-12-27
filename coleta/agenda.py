@@ -87,16 +87,20 @@ def decidir():
     hoje = local.date().isoformat()
     e = ler()
     if e.get("data") != hoje:
+        # Ao virar o dia, o plano é sorteado de novo, mas uma nova tentativa ainda pendente
+        # (ou uma coleta em curso) passa para o dia seguinte; senão uma falha perto da meia-noite
+        # ficaria sem nova tentativa.
+        anterior = e
         e = {
             "data": hoje,
             "plano": novo_plano(hoje),
             "feitas": [],
-            "proximo": None,
-            "em_curso": None,
-            "ultima": e.get("ultima"),
-            "ultima_tentativa": e.get("ultima_tentativa"),
-            "resultado": e.get("resultado"),
-            "falhas": e.get("falhas", 0),
+            "proximo": anterior.get("proximo"),
+            "em_curso": anterior.get("em_curso"),
+            "ultima": anterior.get("ultima"),
+            "ultima_tentativa": anterior.get("ultima_tentativa"),
+            "resultado": anterior.get("resultado"),
+            "falhas": anterior.get("falhas", 0),
         }
 
     if e.get("em_curso"):
@@ -122,8 +126,11 @@ def decidir():
         elif local > alvo + timedelta(hours=JANELA_H):
             feitas.append(p)  # janela perdida (ex.: GitHub esteve fora)
     if e.get("proximo"):
-        alvo = datetime.fromisoformat(e["proximo"])
-        if local >= alvo:
+        try:
+            alvo = datetime.fromisoformat(e["proximo"])
+        except Exception:  # noqa: BLE001
+            alvo = None
+        if alvo and local >= alvo:
             candidatos.append("retry")
 
     # Respeita o intervalo mínimo de 4 horas desde a última tentativa.

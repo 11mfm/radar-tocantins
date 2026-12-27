@@ -44,14 +44,30 @@
   }
   function get(nome) {
     if (!cache[nome]) {
-      cache[nome] = fetch(D + nome).then(function (r) {
+      // O endereço leva a data da última coleta do meta.json: quando o robô publica dados novos, o navegador não usa a cópia antiga.
+      var url = D + nome + (meta && meta.gerado_em && nome !== 'meta.json' ? '?v=' + encodeURIComponent(meta.gerado_em) : '');
+      var p = fetch(url).then(function (r) {
         if (!r.ok) throw new Error('Falha ao carregar ' + nome);
         return r.json();
+      }).catch(function (erro) {
+        // uma segunda tentativa depois de 800 ms, para rede instável
+        return new Promise(function (res) { setTimeout(res, 800); }).then(function () {
+          return fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'r=1');
+        }).then(function (r2) {
+          if (!r2.ok) throw erro;
+          return r2.json();
+        });
       });
+      cache[nome] = p;
+      p.catch(function () { delete cache[nome]; });
     }
     return cache[nome];
   }
   function el(id) { return document.getElementById(id); }
+  function emailOk(e) {
+    e = String(e == null ? '' : e).trim();
+    return !!e && !/^(undefined|null|none)$/i.test(e);
+  }
 
   // ------------------------------------------------------------------ visual
   var TEMAS = ['classico', 'foco', 'jornal', 'noturno'];
@@ -148,8 +164,8 @@
       (p.partido ? '<span class="pill">' + esc(p.partido) + '</span>' : '<span class="pill">partido não informado</span>') +
       '<span>' + n(p.total || 0) + ' proposições (2025–2026)</span></div>' +
       (tags ? '<div class="tags">' + tags + '</div>' : '') +
-      '<div class="meta">' + (p.email ? '<a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : '') +
-      (p.link ? (p.email ? ' · ' : '') + '<a href="' + esc(p.link) + '" target="_blank" rel="noopener">ficha oficial</a>' : '') +
+      '<div class="meta">' + (emailOk(p.email) ? '<a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : '') +
+      (p.link ? (emailOk(p.email) ? ' · ' : '') + '<a href="' + esc(p.link) + '" target="_blank" rel="noopener">ficha oficial</a>' : '') +
       '</div></div></article>';
   }
   function ligarGridPessoas(gridId, buscaId, ordemId, contaId) {
@@ -202,7 +218,7 @@
   // ------------------------------------------- Quem Resolve? (contatos e comissões)
   function qrContato(p) {
     var out = [];
-    (p.emails || []).forEach(function (e) { out.push('<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>'); });
+    (p.emails || []).forEach(function (e) { if (emailOk(e)) out.push('<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>'); });
     (p.telefones || []).forEach(function (t) { out.push(esc(t)); });
     if (p.whatsapp) out.push('<a href="' + esc(p.whatsapp) + '" target="_blank" rel="noopener">WhatsApp</a>');
     (p.redes || []).forEach(function (r) { out.push('<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.tipo) + ' ' + esc(r.usuario) + '</a>'); });
@@ -361,8 +377,9 @@
       get('tce_to.json').catch(function () { return null; }),
       get('palmas_contratos.json').catch(function () { return null; }),
       get('palmas_sancoes.json').catch(function () { return null; }),
-      get('palmas_folha.json').catch(function () { return null; })
-    ]).then(function (r) { return { tce: r[0], pcon: r[1], psanc: r[2], pfolha: r[3] }; });
+      get('palmas_folha.json').catch(function () { return null; }),
+      get('nucleogov.json').catch(function () { return null; })
+    ]).then(function (r) { return { tce: r[0], pcon: r[1], psanc: r[2], pfolha: r[3], ng: r[4] }; });
     return EXTRAS;
   }
   // ------------------------------------------------------ motor de busca
@@ -528,15 +545,16 @@
     return out;
   }
 
-  var CATS = ['Câmara de Palmas', 'Assembleia do TO', 'Emendas', 'Despesas', 'Diárias', 'Licitações', 'TCE-TO', 'Contratos e sanções', 'Salários e folha', 'Contatos e comissões', 'Eleitos 2026', 'Guia', 'Seções do site'];
+  var CATS = ['Câmara de Palmas', 'Assembleia do TO', 'Emendas', 'Despesas', 'Diárias', 'Licitações', 'TCE-TO', 'Municípios e câmaras', 'Contratos e sanções', 'Salários e folha', 'Contatos e comissões', 'Eleitos 2026', 'Guia', 'Seções do site'];
   var ROTA_NOMES = {
     inicio: 'Início', camara: 'Câmara de Palmas', aleto: 'Assembleia do TO', 'emendas-to': 'Emendas para o TO',
-    'emendas-palmas': 'Emendas para Palmas', estado: 'Governo do TO', palmas: 'Prefeitura de Palmas', tce: 'TCE-TO',
+    'emendas-palmas': 'Emendas para Palmas', estado: 'Governo do TO', palmas: 'Prefeitura de Palmas',
+    municipios: 'Municípios e câmaras do interior', tce: 'TCE-TO',
     promessas: 'Promessas e fórum', salarios: 'Salários e verbas', buscar: 'Buscar', fontes: 'Fontes e método'
   };
   var CAT_COR = {
     'Câmara de Palmas': 'k-l', 'Assembleia do TO': 'k-h', 'Emendas': 'k-b', 'Despesas': 'k-c', 'Diárias': 'k-h',
-    'Licitações': 'k-l', 'TCE-TO': 'k-t', 'Contratos e sanções': 'k-p', 'Salários e folha': 'k-c', 'Contatos e comissões': 'k-l',
+    'Licitações': 'k-l', 'TCE-TO': 'k-t', 'Municípios e câmaras': 'k-y', 'Contratos e sanções': 'k-p', 'Salários e folha': 'k-c', 'Contatos e comissões': 'k-l',
     'Eleitos 2026': 'k-b', 'Guia': 'k-o', 'Seções do site': 'k-o'
   };
   function nomeRota(r) { return ROTA_NOMES[r] || 'Início'; }
@@ -787,6 +805,53 @@
     (d.pd.por_orgao || []).slice(0, 12).forEach(function (x) { suger(x.orgao, 'Órgão de Palmas', x.orgao); });
     (d.td.top_favorecidos || []).slice(0, 8).forEach(function (x) { if (!/folha de pagamento/i.test(x.nome)) suger(x.nome, 'Favorecido do Estado', x.nome); });
     (d.pd.top_fornecedores || []).slice(0, 8).forEach(function (x) { suger(x.nome, 'Fornecedor de Palmas', x.nome); });
+    // municípios e câmaras do interior (NucleoGov)
+    if (d.ng && d.ng.portais) {
+      d.ng.portais.forEach(function (p) {
+        var ehPref = p.tipo === 'prefeitura';
+        var nome = (ehPref ? 'Prefeitura de ' : 'Câmara de ') + p.nome;
+        var partes = [];
+        if (p.despesas) partes.push('Despesas: empenhado ' + brl(p.despesas.empenhado) + ', pago ' + brl(p.despesas.pago) + ' em ' + n(p.despesas.qtd) + ' lançamentos');
+        if (p.diarias) partes.push('Diárias: ' + brl(p.diarias.valor) + ' em ' + n(p.diarias.qtd) + ' diárias');
+        if (p.licitacoes) partes.push('Licitações: ' + n(p.licitacoes.qtd) + ' processos, valor estimado ' + brl(p.licitacoes.estimado));
+        if (p.contratos) partes.push('Contratos: ' + n(p.contratos.qtd) + ', valor total ' + brl(p.contratos.valor));
+        if (p.emendas && p.emendas.qtd) partes.push('Emendas: ' + n(p.emendas.qtd) + ', previsto ' + brl(p.emendas.previsto) + ', recebido ' + brl(p.emendas.realizado));
+        if (p.folha) partes.push('Folha de pagamento: ' + n(p.folha.pessoas) + ' pessoas' + (p.folha.valores_informados ? ', bruto ' + brl(p.folha.bruto) : ' (o portal não informa os valores)') + (p.folha.periodo ? ' em ' + p.folha.periodo : ''));
+        if (p.sancoes && p.sancoes.qtd) partes.push('Sanções administrativas: ' + n(p.sancoes.qtd));
+        var tagsPortal = [p.nome, ehPref ? 'prefeitura municipal prefeito' : 'camara municipal vereador', 'nucleogov interior tocantins portal da transparencia acesso a informacao'];
+        add('Municípios e câmaras', ehPref ? 'Prefeitura do interior' : 'Câmara do interior', nome,
+          partes.length ? partes.join('. ') + '.' : 'O portal não publicou dados na API pública (sem dados).',
+          p.portal, 'municipios', tagsPortal, '', 1.02);
+        suger(nome, ehPref ? 'Prefeitura do interior' : 'Câmara do interior', nome);
+        function addMod(tipo, titulo, txt, u, tg, dt) {
+          if (!txt) return;
+          add('Municípios e câmaras', tipo, nome + ' — ' + titulo, txt, u || p.portal, 'municipios', tagsPortal.concat(tg || []), dt || '', 1);
+        }
+        (p.despesas && p.despesas.maiores || []).slice(0, 8).forEach(function (x) {
+          addMod(ehPref ? 'Despesa do interior' : 'Despesa da câmara', 'despesa empenhada', (x.descricao || 'Despesa') + '. Fornecedor: ' + (x.fornecedor || 'não informado') + '. Órgão: ' + x.orgao + '. Data ' + dataBR(x.data) + '. Valor ' + brl(x.valor) + '.', x.fonte || p.portal, [x.fornecedor || '', x.orgao || '', x.descricao || '', 'despesa gasto empenho'], x.data);
+        });
+        (p.diarias && p.diarias.maiores || []).slice(0, 8).forEach(function (x) {
+          addMod('Diária do interior', 'diária', (x.favorecido || 'Servidor não informado') + ' — ' + (x.destino || 'destino não informado') + '. ' + (x.descricao || '') + '. Período ' + dataBR(x.inicio) + ' a ' + dataBR(x.fim) + '. Valor ' + brl(x.valor) + '.', p.portal, [x.favorecido || '', x.destino || '', x.descricao || '', 'diaria viagem'], x.inicio);
+        });
+        (p.licitacoes && p.licitacoes.itens || []).slice(0, 8).forEach(function (x) {
+          addMod('Licitação do interior', 'licitação ' + (x.numero || ''), (x.objeto || '') + '. Modalidade: ' + (x.modalidade || 'não informada') + '. Situação: ' + (x.situacao || 'não informada') + '. Valor estimado ' + brl(x.estimado) + '.', p.portal, [x.numero || '', x.modalidade || '', x.situacao || '', x.objeto || '', 'licitacao edital'], x.data);
+        });
+        (p.contratos && p.contratos.itens || []).slice(0, 10).forEach(function (x) {
+          addMod('Contrato do interior', 'contrato ' + (x.numero || '') + '/' + (x.ano || ''), (x.objeto || '') + '. Contratado: ' + (x.contratado || 'não informado') + '. Valor ' + brl(x.valor) + '. Situação: ' + (x.situacao || 'não informada') + '.', p.portal, [x.numero || '', x.contratado || '', x.objeto || '', 'contrato fornecedor'], x.data);
+        });
+        (p.emendas && p.emendas.itens || []).slice(0, 8).forEach(function (x) {
+          addMod('Emenda do interior', 'emenda ' + (x.esfera || ''), (x.autoria || 'Sem autoria') + ' — ' + (x.objeto || 'objeto não informado') + '. Ano ' + (x.ano || '') + '. Previsto ' + brl(x.previsto) + ', recebido ' + brl(x.realizado) + '.', x.link || p.portal, [x.autoria || '', x.esfera || '', x.objeto || '', 'emenda parlamentar'], x.ano);
+        });
+        (p.sancoes && p.sancoes.itens || []).slice(0, 5).forEach(function (x) {
+          addMod('Sanção no interior', 'empresa sancionada', (x.nome || '') + ' — ' + (x.sancao || 'sanção não informada') + '. Período ' + dataBR(x.inicio) + ' a ' + dataBR(x.termino) + '.', p.portal, [x.nome || '', x.sancao || '', x.cnpj || '', 'sancao administrativa'], x.inicio);
+        });
+        (p.folha && p.folha.top_pessoas || []).slice(0, 5).forEach(function (x) {
+          if (!(x.bruto > 0)) return;
+          addMod('Servidor(a) do interior', 'folha de pagamento', (x.nome || '') + ' — ' + (x.cargo || '') + ((x.orgao || x.lotacao) ? ' (' + (x.orgao || x.lotacao) + ')' : '') + '. Bruto ' + brl(x.bruto) + ', líquido ' + brl(x.liquido) + '.', p.portal, [x.nome || '', x.cargo || '', x.orgao || x.lotacao || '', 'folha salario servidor'], '');
+        });
+      });
+      suger('municípios e câmaras do interior', 'Sugestão', 'municípios e câmaras do interior');
+    }
     // seções do site
     var SECOES = [
       ['inicio', 'Início — busca e visão geral', 'Busca em todos os dados, divisão das proposições por grupo, visão geral e números do dia.', 'inicio busca começo visão geral números resumo'],
@@ -796,6 +861,7 @@
       ['emendas-palmas', 'Emendas para Palmas', 'Emendas recebidas pela Prefeitura de Palmas.', 'emendas palmas prefeitura'],
       ['estado', 'Governo do TO — despesas, diárias e licitações', 'Despesas de 2026 por órgão, área e fornecedor; diárias; licitações do Estado.', 'governo estado tocantins despesas diárias licitações'],
       ['palmas', 'Prefeitura de Palmas — despesas, diárias, licitações, contratos e sanções', 'Despesas, diárias, licitações, contratos, sanções administrativas e folha de pagamento da Prefeitura de Palmas.', 'prefeitura palmas despesas diárias licitações contratos sanções folha'],
+      ['municipios', 'Municípios e câmaras do interior — dados do interior do TO', 'Despesas, diárias, licitações, contratos, emendas, folha e sanções dos 41 portais NucleoGov do interior (prefeituras e câmaras).', 'interior municípios prefeituras câmaras nucleogov portais do interior'],
       ['tce', 'TCE-TO — contratos, licitações, diárias e servidores do Tribunal de Contas', 'Contratos, licitações, diárias e quadro de servidores do Tribunal de Contas do Estado do Tocantins.', 'tce tribunal de contas contratos licitações diárias servidores'],
       ['promessas', 'Promessas e fórum', 'O que cada vereador e deputado propôs e a situação oficial; fórum de recados.', 'promessas fórum recados propostas'],
       ['salarios', 'Salários e verbas', 'Subsídios de governador, vice, deputados, prefeito, vice e vereadores; folha real da Câmara; verba de gabinete.', 'salários verbas subsídios folha gabinete'],
@@ -826,7 +892,7 @@
     if (BUSCA.p) return BUSCA.p;
     BUSCA.p = Promise.all([carregarResumo(), carregarExtras()]).then(function (r) {
       var d = r[0], ex = r[1] || {};
-      d.tce = ex.tce; d.pcon = ex.pcon; d.psanc = ex.psanc; d.pfolha = ex.pfolha;
+      d.tce = ex.tce; d.pcon = ex.pcon; d.psanc = ex.psanc; d.pfolha = ex.pfolha; d.ng = ex.ng;
       BUSCA.idx = construirIndice(d);
       return BUSCA.idx;
     });
@@ -934,17 +1000,24 @@
     if (!toks.length || !ix.parls.length) return null;
     var cargoToks = { deputado: 1, deputada: 1, vereador: 1, vereadora: 1, professor: 1, professora: 1, dr: 1, dra: 1, pastor: 1, pastora: 1, senador: 1, senadora: 1 };
     var uteis = toks.filter(function (t) { return !cargoToks[t]; });
+    if (!uteis.length) uteis = toks;
     var melhor = null, msc = 0;
+    function casa(a, b) {
+      if (a === b) return true;
+      if (a.length >= 3 && b.indexOf(a) === 0) return true;
+      if (b.length >= 3 && a.indexOf(b) === 0) return true;
+      return false;
+    }
     ix.parls.forEach(function (x) {
-      var nt = limpaNome(x.nome).split(' ').filter(function (t) { return t.length > 1 && !STOP2[t] && !cargoToks[t]; });
+      var nomeLimpo = limpaNome(x.nome);
+      var nt = nomeLimpo.split(' ').filter(function (t) { return t.length > 1 && !STOP2[t] && !cargoToks[t]; });
       if (!nt.length) return;
       if (nt.length === 1 && (nt[0] === 'folha' || nt[0].length < 4)) return;
-      var hits = nt.filter(function (t) {
-        return toks.indexOf(t) >= 0 || toks.some(function (u) { return u.length >= 4 && (t.indexOf(u) === 0 || u.indexOf(t) === 0); });
-      });
-      if (!hits.length) return;
-      if (!(hits.length === nt.length || hits.length >= 2 || uteis.length <= 2)) return;
-      var sc = hits.length / nt.length + (fq.indexOf(' ' + nt.join(' ') + ' ') >= 0 ? 1.2 : 0) + (hits.length === nt.length ? 1 : 0) + hits.length * 0.1;
+      // todos os termos úteis da busca precisam estar no nome (evita mostrar a pessoa errada)
+      var hitsQ = uteis.filter(function (u) { return nt.some(function (t) { return casa(u, t); }); });
+      if (hitsQ.length !== uteis.length) return;
+      var hits = nt.filter(function (t) { return uteis.some(function (u) { return casa(u, t); }); });
+      var sc = hits.length / nt.length + (fq.indexOf(' ' + nomeLimpo + ' ') >= 0 ? 1.2 : 0) + (hits.length === nt.length ? 1 : 0) + hits.length * 0.1;
       if (sc > msc) { msc = sc; melhor = x; }
     });
     return melhor;
@@ -964,7 +1037,8 @@
     if (total != null) linhas.push(linha('Proposições 2025–2026', n(total), gruposTxt(Object.keys(grupos || {}).map(function (g) { return { grupo: g, qtd: grupos[g] }; }))));
     linhas.push(linha('Comissões', esc((p.p.comissoes || []).join('; ') || 'não informadas'),
       p.p.cargo_comissao ? 'Cargo: ' + esc(p.p.cargo_comissao) : ''));
-    (p.p.emails || []).forEach(function (e) { cont.push('<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>'); });
+    (p.p.emails || []).forEach(function (e) { if (emailOk(e)) cont.push('<a href="mailto:' + esc(e) + '">' + esc(e) + '</a>'); });
+    if (email && !emailOk(email)) email = '';
     (p.p.telefones || []).forEach(function (t) { cont.push(esc(t)); });
     if (p.p.whatsapp) cont.push('<a href="' + esc(p.p.whatsapp) + '" target="_blank" rel="noopener">WhatsApp</a>');
     (p.p.redes || []).forEach(function (r) { cont.push('<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.tipo) + ' ' + esc(r.usuario) + '</a>'); });
@@ -1226,7 +1300,7 @@
     if (r.hits && r.hits.length) {
       // completa com um tema de destaque do topo, se for de outra categoria
       var top = r.hits[0].e;
-      if (top.c === 'Assembleia do TO' && Math.random() < 2) push('proposições da Assembleia');
+      if (top.c === 'Assembleia do TO') push('proposições da Assembleia');
     }
     ['salário governador', 'emendas para Palmas', 'diárias do Estado', 'maiores despesas do Estado', 'proposições da Câmara', 'eleitos em 2026', 'salário vereador', 'folha da Câmara', 'comissões dos vereadores', 'licitações do Estado', 'contratos do TCE-TO', 'contratos da Prefeitura'].forEach(function (t) {
       if (out.length < 6) push(t);
@@ -1247,10 +1321,11 @@
   }
   function htmlRecs(ix) {
     var h = '<p class="rec-intro">Digite um nome, um órgão, uma empresa ou um assunto. A busca procura em <strong>' + n(ix.itens.length) +
-      ' registros</strong>: proposições, emendas, despesas, diárias, licitações, contratos, sanções, salários, folha, TCE-TO, contatos, comissões e eleitos. Use as setas do teclado para escolher uma sugestão.</p>';
+      ' registros</strong>: proposições, emendas, despesas, diárias, licitações, contratos, sanções, salários, folha, TCE-TO, municípios e câmaras do interior, contatos, comissões e eleitos. Use as setas do teclado para escolher uma sugestão.</p>';
     h += recBloco('Pessoas', ['Rubens Uchôa', 'Karina Café', 'Marilon Barbosa', 'Professora Janad Valcari', 'Amélio Cayres', 'Alexandre Guimarães']);
     h += recBloco('Dinheiro público', ['emendas para Palmas', 'emendas federais para o TO', 'despesas do Estado', 'despesas da Prefeitura', 'diárias do Estado', 'licitações do Estado', 'folha da Câmara']);
     h += recBloco('TCE-TO, contratos e sanções', ['contratos do TCE-TO', 'licitações do TCE-TO', 'diárias do TCE-TO', 'servidores do TCE-TO', 'contratos da Prefeitura', 'sanções administrativas de Palmas', 'folha da Prefeitura de Palmas']);
+    h += recBloco('Interior do Tocantins', ['municípios e câmaras do interior', 'Formoso do Araguaia', 'Palmeirópolis', 'Araguaçu', 'Paranã', 'Pindorama do Tocantins']);
     h += recBloco('Trabalho na Câmara e na Assembleia', ['proposições da Câmara', 'proposições da Assembleia', 'projetos de lei', 'requerimentos', 'homenagens', 'comissões dos vereadores']);
     h += recBloco('Quem manda e quanto custa', ['salário governador', 'salário prefeito', 'salário vereador', 'salário deputado estadual', 'eleitos em 2026', 'deputados federais do TO']);
     h += recBloco('Temas e serviços públicos', ['saúde', 'educação', 'segurança', 'buraco / asfalto', 'iluminação', 'transporte / rodovias']);
@@ -1511,11 +1586,12 @@
         card('Proposições da Assembleia (2025–2026)', n(al.totais.qtd), n(al.deputados.length) + ' deputados estaduais', 'k-h') +
         '</div></section>';
 
-      h += '<section><span class="eye">Novidades no banco de dados</span><h2>TCE-TO e Portal do Cidadão de Palmas</h2>' +
-        '<p class="sub">Duas fontes oficiais novas já entram na coleta conferida e na busca.</p>' +
+      h += '<section><span class="eye">Novidades no banco de dados</span><h2>TCE-TO, Portal do Cidadão e interior</h2>' +
+        '<p class="sub">Fontes oficiais que já entram na coleta conferida e na busca.</p>' +
         '<div class="cards">' +
         '<a class="card k-t" href="#tce" style="text-decoration:none;display:block"><p class="rotulo">TCE-TO</p><p class="numero" style="font-size:1.12rem">Contratos, licitações, diárias e servidores</p><p class="nota">Tribunal de Contas do Estado do Tocantins — abrir aba</p></a>' +
         '<a class="card k-p" href="#palmas" style="text-decoration:none;display:block"><p class="rotulo">Prefeitura de Palmas</p><p class="numero" style="font-size:1.12rem">Contratos e sanções administrativas</p><p class="nota">Portal do Cidadão da Prefeitura — abrir aba</p></a>' +
+        '<a class="card k-y" href="#municipios" style="text-decoration:none;display:block"><p class="rotulo">Municípios e câmaras do interior</p><p class="numero" style="font-size:1.12rem">41 portais NucleoGov lidos pelo robô</p><p class="nota">Prefeituras e câmaras do interior — abrir aba</p></a>' +
         '<a class="card k-l" href="#salarios" style="text-decoration:none;display:block"><p class="rotulo">Folha da Prefeitura</p><p class="numero" style="font-size:1.12rem">Salários dos servidores municipais</p><p class="nota">Portal do Cidadão — abrir aba Salários</p></a>' +
         '</div></section>';
 
@@ -2333,145 +2409,10 @@
         '<li>Verba indenizatória/Codap dos vereadores: fica no sistema Prodata (prodata.palmas.to.gov.br), que bloqueou o robô (403).</li>' +
         '<li>Valor previsto de emenda não é valor pago. Empenhado é reserva; liquidado é serviço entregue; pago é dinheiro que saiu.</li>' +
         '<li>Dado ausente não é falta: se o portal não registrou algo, o site não acusa ninguém.</li></ul></div>' +
-        '<div class="panel"><h3>Mais fontes oficiais testadas para o banco de dados</h3>' +
-        '<p>O robô testou fontes públicas em cinco rodadas em 25/12/2026. O TCE-TO e o Portal do Cidadão de Palmas já estão integrados à coleta e ao site; as demais responderam e podem entrar nas próximas coletas. Na 5ª rodada, o robô testou mais 252 endereços (órgãos federais, organismos internacionais e portais de dados abertos de outros governos) e o catálogo chegou a 693 fontes oficiais em 19 categorias. Ao todo foram 1.567 endereços candidatos. As que bloquearam o robô ficam como links para consulta manual.</p>' +
-        '<h4>Já integradas</h4><ul>' +
-        '<li><a href="https://transparencia.tceto.tc.br/" target="_blank" rel="noopener">Tribunal de Contas do Estado do TO (TCE-TO)</a> — contratos, licitações, diárias e quadro de servidores ativos do próprio Tribunal (CSV público). Folha de servidores e membros, cargos comissionados, convênios e obras ficam como links de consulta.</li>' +
-        '<li><a href="https://acessoainformacao.palmas.to.gov.br/" target="_blank" rel="noopener">Portal do Cidadão da Prefeitura de Palmas</a> — contratos, aditivos, distratos, sanções administrativas e folha de pagamento dos servidores (API pública). Emendas estaduais recebidas, dispensas e padrão remuneratório ficam como links de consulta.</li>' +
-        '</ul><h4>Responderam e podem ser usadas nas próximas coletas</h4><ul>' +
-        '<li><a href="https://legis.senado.leg.br/dadosabertos/" target="_blank" rel="noopener">Senado Federal — Dados Abertos</a> — senadores do TO, votações, matérias e discursos, em XML aberto.</li>' +
-        '<li><a href="https://dadosabertos.camara.leg.br/" target="_blank" rel="noopener">Câmara dos Deputados — Dados Abertos</a> — API pública com deputados federais do TO, proposições, discursos e despesas da cota parlamentar.</li>' +
-        '<li><a href="https://dadosabertos.tse.jus.br/" target="_blank" rel="noopener">TSE — Dados Abertos</a> — resultados das eleições de 2026 no TO, candidaturas, bens e prestação de contas de campanha.</li>' +
-        '<li><a href="https://siconfi.tesouro.gov.br/" target="_blank" rel="noopener">SICONFI / Tesouro Nacional</a> — receitas, despesas, dívida e contas anuais declaradas pelo Estado do TO e pelos municípios (RREO, RGF e DCA).</li>' +
-        '<li><a href="https://portaldatransparencia.defensoria.to.def.br/" target="_blank" rel="noopener">Defensoria Pública do Estado do TO</a> — despesas, licitações, contratos, convênios, diárias e folha da Defensoria.</li>' +
-        '<li><a href="https://previpalmas.to.gov.br/transparencia" target="_blank" rel="noopener">Previpalmas</a> — pagamentos, diárias, contratos e folha do instituto de previdência dos servidores de Palmas.</li>' +
-        '<li><a href="https://pncp.gov.br/" target="_blank" rel="noopener">PNCP — Portal Nacional de Contratações Públicas</a> — API pública de licitações e contratos de todos os entes; hoje o site usa o PNCP por meio do Contas à Vista.</li>' +
-        '<li><a href="https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">INEP — Dados Abertos</a> — Censo Escolar, IDEB e indicadores da educação no TO e em Palmas.</li>' +
-        '<li><a href="https://dadosabertos.aneel.gov.br/" target="_blank" rel="noopener">ANEEL — Dados Abertos</a> — fiscalização e reclamações das distribuidoras de energia que atendem o Tocantins.</li>' +
-        '<li><a href="https://www.gov.br/cgu/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">CGU — Dados Abertos</a> — cadastros de empresas punidas (CEIS/CNEP), obras e despesas federais.</li>' +
-        '<li><a href="https://servicodados.ibge.gov.br/api/v1/localidades/estados/TO/municipios" target="_blank" rel="noopener">IBGE — API de localidades</a> — população e lista oficial dos 139 municípios do TO (o site do IBGE bloqueou o robô; a API respondeu).</li>' +
-        '<li><a href="https://datasus.saude.gov.br/" target="_blank" rel="noopener">DATASUS</a> — dados de saúde do TO e de Palmas (internações, leitos, cobertura).</li>' +
-        '</ul><h4>Novas fontes que responderam (2ª rodada, 25/12/2026)</h4><ul>' +
-        '<li><a href="https://cigma.to.gov.br/" target="_blank" rel="noopener">CIGMA / SEMARH-TO</a> — dados ambientais oficiais do Tocantins: focos de queimadas, área queimada, desmatamento (DETER, PRODES e MapBiomas), CAR, autorização de exploração florestal e recursos hídricos, com painéis e exportação em CSV (ex.: ranking de desmatamento por município). Fonte do próprio Estado; respondeu ao robô.</li>' +
-        '<li><a href="https://transparencia.araguaina.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Araguaína — Portal da Transparência</a> — diárias, despesas, licitações, obras e a página de Dados Abertos e Estatísticas (plataforma Barco Digital, com API própria em api-araguaina.barcodigital.com.br); respondeu ao robô.</li>' +
-        '<li><a href="https://transparencia.gurupi.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Gurupi — Portal da Transparência</a> — despesas, diárias, licitações, contratos, folha e diário oficial; as páginas responderam ao robô.</li>' +
-        '<li><a href="https://acessoainformacao.araguaina.to.leg.br/" target="_blank" rel="noopener">Câmaras de Araguaína</a>, <a href="https://acessoainformacao.gurupi.to.leg.br/" target="_blank" rel="noopener">Gurupi</a> e <a href="https://acessoainformacao.paraisodotocantins.to.leg.br/" target="_blank" rel="noopener">Paraíso do TO</a> — usam o mesmo sistema NucleoGov do Portal do Cidadão de Palmas; a API pública respondeu (estrutura organizacional e as demais rotas no padrão do Portal do Cidadão).</li>' +
-        '<li><a href="https://portonacional.to.leg.br/apidata" target="_blank" rel="noopener">Câmara de Porto Nacional</a> — API pública Interlegis (processo legislativo, transparência, ouvidoria e /apidata); respondeu em JSON.</li>' +
-        '<li><a href="https://www.tre-to.jus.br/transparencia-e-prestacao-de-contas/dados-abertos" target="_blank" rel="noopener">TRE-TO — Dados Abertos</a> — API pública (dadosabertos-api.tre-to.jus.br) com metadados e consulta de processos; respondeu.</li>' +
-        '<li><a href="https://dados.ifto.edu.br/" target="_blank" rel="noopener">IFTO — Portal de Dados Abertos</a> — catálogo CKAN com docentes, cursos, disciplinas e setores; a API respondeu.</li>' +
-        '<li><a href="https://www.uft.edu.br/transparencia" target="_blank" rel="noopener">UFT — Transparência</a> — o portal respondeu ao robô; a página de dados ainda precisa de conferência.</li>' +
-        '<li><a href="https://portaldatransparencia.defensoria.to.def.br/dados-abertos" target="_blank" rel="noopener">Defensoria Pública do TO — Dados Abertos</a> — o portal e a página de dados abertos responderam; a coleta dos arquivos ainda precisa de conferência.</li>' +
-        '<li><a href="https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao" target="_blank" rel="noopener">PNCP — API pública</a> — consulta direta de contratações e órgãos respondeu sem chave; hoje o site usa o PNCP por meio do Contas à Vista.</li>' +
-        '<li><a href="https://dadosabertos.compras.gov.br/" target="_blank" rel="noopener">Compras.gov.br — API de Dados Abertos</a> — compras e contratos federais (SIASG) em API REST pública; respondeu sem chave.</li>' +
-        '<li><a href="https://portal.tcu.gov.br/dados-abertos/" target="_blank" rel="noopener">TCU — Dados Abertos</a> — o portal respondeu; os arquivos de download ficam no dados.gov.br, que bloqueou o robô.</li>' +
-        '<li><a href="https://terrabrasilis.dpi.inpe.br/" target="_blank" rel="noopener">INPE — TerraBrasilis</a> e <a href="https://data.inpe.br/queimadas/dados-abertos/index.html" target="_blank" rel="noopener">focos de queimadas em CSV</a> — o TerraBrasilis respondeu; o INPE publica focos de queimadas e desmatamento em arquivos abertos.</li>' +
-        '<li>Páginas de dados abertos do Gov.br que responderam: <a href="https://www.gov.br/ibama/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">IBAMA</a>, <a href="https://www.gov.br/icmbio/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ICMBio</a>, <a href="https://www.gov.br/ana/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANA</a>, <a href="https://www.gov.br/anm/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANM</a>, <a href="https://www.gov.br/incra/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">INCRA</a>, <a href="https://www.gov.br/dnit/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">DNIT</a>, <a href="https://www.gov.br/antt/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANTT</a>, <a href="https://www.gov.br/fnde/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">FNDE</a>, <a href="https://www.gov.br/mec/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">MEC</a>, <a href="https://www.gov.br/saude/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">Ministério da Saúde</a> e <a href="https://www.gov.br/cidades/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">SNIS/Cidades</a>. Os arquivos desses órgãos ficam no dados.gov.br, que bloqueou o robô; só entram no site depois de conferir o download direto. IBGE, TSE, ANEEL, INEP e CGU responderam de novo.</li>' +
-        '</ul><h4>Novas fontes que responderam (3ª rodada, 25/12/2026)</h4><ul>' +
-        '<li><a href="https://apisidra.ibge.gov.br/" target="_blank" rel="noopener">IBGE — API do SIDRA</a> — tabelas de população, PIB, agropecuária e outros indicadores por município do TO, em JSON; respondeu.</li>' +
-        '<li><a href="https://servicodados.ibge.gov.br/api/v3/malhas/estados/TO" target="_blank" rel="noopener">IBGE — API de malhas</a> — contornos oficiais do Estado e dos municípios do TO (GeoJSON); respondeu.</li>' +
-        '<li><a href="https://servicodados.ibge.gov.br/api/v2/censos/nomes/" target="_blank" rel="noopener">IBGE — API de nomes</a> — frequência de nomes no Censo, filtrada pelo TO; respondeu.</li>' +
-        '<li><a href="https://servicodados.ibge.gov.br/api/v3/agregados" target="_blank" rel="noopener">IBGE — API de agregados</a> — catálogo de pesquisas e indicadores do IBGE por município; respondeu.</li>' +
-        '<li><a href="https://api.bcb.gov.br/dados/serie/" target="_blank" rel="noopener">Banco Central — API do SGS</a> — séries oficiais de inflação, juros, câmbio e crédito, em JSON; respondeu.</li>' +
-        '<li><a href="https://olinda.bcb.gov.br/olinda/servico/" target="_blank" rel="noopener">Banco Central — Olinda (PTAX)</a> — cotações oficiais de câmbio e outras séries; respondeu.</li>' +
-        '<li><a href="https://dadosabertos.bcb.gov.br/" target="_blank" rel="noopener">Banco Central — Dados Abertos (CKAN)</a> — catálogo de dados do BCB com API pública; respondeu.</li>' +
-        '<li><a href="https://www.tesourotransparente.gov.br/ckan/" target="_blank" rel="noopener">Tesouro Transparente — CKAN</a> — catálogo de dados da dívida, do orçamento e das contas públicas; respondeu.</li>' +
-        '<li><a href="https://comexstat.mdic.gov.br/" target="_blank" rel="noopener">Comex Stat (MDIC)</a> — exportações e importações por município e produto; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/mdic/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">MDIC — Dados Abertos</a> — comércio exterior, indústria e propriedade intelectual; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos" target="_blank" rel="noopener">ANP — Dados Abertos</a> — combustíveis, royalties e fiscalização do petróleo; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/anac/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">ANAC — Dados Abertos</a> — aviação civil (aeroportos, voos, passageiros), com catálogo em sistemas.anac.gov.br/dadosabertos; respondeu.</li>' +
-        '<li><a href="https://www.dpu.def.br/transparencia" target="_blank" rel="noopener">Defensoria Pública da União (DPU)</a> — despesas, contratos, licitações e folha da Defensoria federal; respondeu.</li>' +
-        '<li><a href="https://www.ipeadata.gov.br/api/odata4" target="_blank" rel="noopener">IPEA — API do Ipeadata</a> — séries econômicas e sociais do Estado e dos municípios; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/conab/pt-br" target="_blank" rel="noopener">CONAB</a> — safras, estoques e preços agrícolas; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/cemaden/pt-br" target="_blank" rel="noopener">Cemaden</a> — alertas e dados de desastres naturais; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/florestal/pt-br/assuntos/sistema-nacional-de-informacoes-florestais" target="_blank" rel="noopener">SNIF / Serviço Florestal Brasileiro</a> — inventário florestal e dados de manejo; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/dnocs/pt-br" target="_blank" rel="noopener">DNOCS</a> — obras, açudes e programas do Departamento Nacional de Obras Contra as Secas; respondeu.</li>' +
-        '<li><a href="https://www.gov.br/trabalho-e-emprego/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">MTE — Dados Abertos</a> — emprego e trabalho (CAGED e RAIS); respondeu.</li>' +
-        '<li><a href="https://www.gov.br/previdencia/pt-br/acesso-a-informacao/dados-abertos" target="_blank" rel="noopener">Ministério da Previdência — Dados Abertos</a> — benefícios e arrecadação previdenciária; respondeu.</li>' +
-        '<li><a href="https://justica-em-numeros.cnj.jus.br/" target="_blank" rel="noopener">CNJ — Justiça em Números</a> — painel oficial de processos e despesas do Judiciário; respondeu.</li>' +
-        '<li><a href="https://portal.inmet.gov.br/" target="_blank" rel="noopener">INMET</a> e <a href="https://apitempo.inmet.gov.br/estacoes/T" target="_blank" rel="noopener">API de estações</a> — clima e chuva nas estações do TO; responderam.</li>' +
-        '<li><a href="https://www.snirh.gov.br/hidroweb/apresentacao" target="_blank" rel="noopener">ANA — HidroWeb / SNIRH</a> — série histórica de rios e chuvas; respondeu.</li>' +
-        '<li><a href="https://dadosabertos.tse.jus.br/api/3/action/package_search?rows=1" target="_blank" rel="noopener">TSE — API do catálogo de dados abertos (CKAN)</a> — pacotes de eleições e candidaturas em JSON; respondeu.</li>' +
-        '<li><a href="https://transparencia.bernardosayao.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Bernardo Sayão</a> — portal de transparência com licitações, despesas, receitas e servidores; respondeu.</li>' +
-        '<li><a href="https://transparencia.brasilandiadotocantins.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Brasilândia do Tocantins</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.buritidotocantins.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Buriti do Tocantins</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.carrascobonito.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Carrasco Bonito</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.chapadadanatividade.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Chapada da Natividade</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.figueiropolis.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Figueirópolis</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.itacaja.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Itacajá</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.lagoadotocantins.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Lagoa do Tocantins</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.portonacional.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Porto Nacional</a> — portal de transparência (esic.portonacional.to.gov.br) com licitações, contratos, folha, diárias, despesas, receitas e servidores; respondeu.</li>' +
-        '<li><a href="https://transparencia.pugmil.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Pugmil</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.riosono.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Rio Sono</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.sampaio.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Sampaio</a> — portal de transparência com licitações, contratos, folha, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><a href="https://transparencia.tabocao.to.gov.br/" target="_blank" rel="noopener">Prefeitura de Tabocão</a> — portal de transparência com licitações, contratos, diárias, despesas, receitas, servidores e dados abertos; respondeu.</li>' +
-        '<li><strong>Prefeituras com API NucleoGov confirmada (21)</strong> — mesmo sistema do Portal do Cidadão de Palmas, com API pública de contratos, licitações, folha, diárias e despesas: ' +
-        '<a href="https://acessoainformacao.alvorada.to.gov.br/" target="_blank" rel="noopener">Alvorada</a>, ' +
-        '<a href="https://acessoainformacao.araguacu.to.gov.br/" target="_blank" rel="noopener">Araguaçu</a>, ' +
-        '<a href="https://acessoainformacao.brejinhodenazare.to.gov.br/" target="_blank" rel="noopener">Brejinho de Nazaré</a>, ' +
-        '<a href="https://acessoainformacao.duere.to.gov.br/" target="_blank" rel="noopener">Dueré</a>, ' +
-        '<a href="https://acessoainformacao.formosodoaraguaia.to.gov.br/" target="_blank" rel="noopener">Formoso do Araguaia</a>, ' +
-        '<a href="https://acessoainformacao.goiatins.to.gov.br/" target="_blank" rel="noopener">Goiatins</a>, ' +
-        '<a href="https://acessoainformacao.ipueiras.to.gov.br/" target="_blank" rel="noopener">Ipueiras</a>, ' +
-        '<a href="https://acessoainformacao.itapiratins.to.gov.br/" target="_blank" rel="noopener">Itapiratins</a>, ' +
-        '<a href="https://acessoainformacao.juarina.to.gov.br/" target="_blank" rel="noopener">Juarina</a>, ' +
-        '<a href="https://acessoainformacao.natividade.to.gov.br/" target="_blank" rel="noopener">Natividade</a>, ' +
-        '<a href="https://acessoainformacao.palmeiropolis.to.gov.br/" target="_blank" rel="noopener">Palmeirópolis</a>, ' +
-        '<a href="https://acessoainformacao.parana.to.gov.br/" target="_blank" rel="noopener">Paranã</a>, ' +
-        '<a href="https://acessoainformacao.pindoramadotocantins.to.gov.br/" target="_blank" rel="noopener">Pindorama do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.sandolandia.to.gov.br/" target="_blank" rel="noopener">Sandolândia</a>, ' +
-        '<a href="https://acessoainformacao.santaritadotocantins.to.gov.br/" target="_blank" rel="noopener">Santa Rita do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.saomigueldotocantins.to.gov.br/" target="_blank" rel="noopener">São Miguel do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.saovalerio.to.gov.br/" target="_blank" rel="noopener">São Valério</a>, ' +
-        '<a href="https://acessoainformacao.sucupira.to.gov.br/" target="_blank" rel="noopener">Sucupira</a>, ' +
-        '<a href="https://acessoainformacao.tupiratins.to.gov.br/" target="_blank" rel="noopener">Tupiratins</a>, ' +
-        '<a href="https://acessoainformacao.wanderlandia.to.gov.br/" target="_blank" rel="noopener">Wanderlândia</a> e ' +
-        '<a href="https://acessoainformacao.xambioa.to.gov.br/" target="_blank" rel="noopener">Xambioá</a>. A API respondeu em todas.</li>' +
-        '<li><strong>Câmaras com API NucleoGov confirmada (15)</strong> — mesmo sistema do Portal do Cidadão de Palmas, com API pública de contratos, licitações, folha, diárias e despesas: ' +
-        '<a href="https://acessoainformacao.araguacema.to.leg.br/" target="_blank" rel="noopener">Araguacema</a>, ' +
-        '<a href="https://acessoainformacao.brejinhodenazare.to.leg.br/" target="_blank" rel="noopener">Brejinho de Nazaré</a>, ' +
-        '<a href="https://acessoainformacao.cachoeirinha.to.leg.br/" target="_blank" rel="noopener">Cachoeirinha</a>, ' +
-        '<a href="https://acessoainformacao.cariridotocantins.to.leg.br/" target="_blank" rel="noopener">Cariri do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.figueiropolis.to.leg.br/" target="_blank" rel="noopener">Figueirópolis</a>, ' +
-        '<a href="https://acessoainformacao.formosodoaraguaia.to.leg.br/" target="_blank" rel="noopener">Formoso do Araguaia</a>, ' +
-        '<a href="https://acessoainformacao.ipueiras.to.leg.br/" target="_blank" rel="noopener">Ipueiras</a>, ' +
-        '<a href="https://acessoainformacao.jaudotocantins.to.leg.br/" target="_blank" rel="noopener">Jaú do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.palmeiropolis.to.leg.br/" target="_blank" rel="noopener">Palmeirópolis</a>, ' +
-        '<a href="https://acessoainformacao.parana.to.leg.br/" target="_blank" rel="noopener">Paranã</a>, ' +
-        '<a href="https://acessoainformacao.pontealtadotocantins.to.leg.br/" target="_blank" rel="noopener">Ponte Alta do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.santaritadotocantins.to.leg.br/" target="_blank" rel="noopener">Santa Rita do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.saomigueldotocantins.to.leg.br/" target="_blank" rel="noopener">São Miguel do Tocantins</a>, ' +
-        '<a href="https://acessoainformacao.sucupira.to.leg.br/" target="_blank" rel="noopener">Sucupira</a> e ' +
-        '<a href="https://acessoainformacao.tupiratins.to.leg.br/" target="_blank" rel="noopener">Tupiratins</a>. A API respondeu em todas.</li>' +
-        '<li><strong>Portais de transparência em JavaScript que responderam (17)</strong> — a página inicial do portal abriu nas prefeituras de ' +
-        '<a href="https://transparencia.abreulandia.to.gov.br/" target="_blank" rel="noopener">Abreulândia</a>, ' +
-        '<a href="https://transparencia.araguacema.to.gov.br/" target="_blank" rel="noopener">Araguacema</a>, ' +
-        '<a href="https://transparencia.arraias.to.gov.br/" target="_blank" rel="noopener">Arraias</a>, ' +
-        '<a href="https://transparencia.barrolandia.to.gov.br/" target="_blank" rel="noopener">Barrolândia</a>, ' +
-        '<a href="https://transparencia.caseara.to.gov.br/" target="_blank" rel="noopener">Caseara</a>, ' +
-        '<a href="https://transparencia.conceicaodotocantins.to.gov.br/" target="_blank" rel="noopener">Conceição do Tocantins</a>, ' +
-        '<a href="https://transparencia.cristalandia.to.gov.br/" target="_blank" rel="noopener">Cristalândia</a>, ' +
-        '<a href="https://transparencia.fatima.to.gov.br/" target="_blank" rel="noopener">Fátima</a>, ' +
-        '<a href="https://transparencia.guarai.to.gov.br/" target="_blank" rel="noopener">Guaraí</a>, ' +
-        '<a href="https://transparencia.nazare.to.gov.br/" target="_blank" rel="noopener">Nazaré</a>, ' +
-        '<a href="https://transparencia.novarosalandia.to.gov.br/" target="_blank" rel="noopener">Nova Rosalândia</a>, ' +
-        '<a href="https://transparencia.novoacordo.to.gov.br/" target="_blank" rel="noopener">Novo Acordo</a>, ' +
-        '<a href="https://transparencia.pedroafonso.to.gov.br/" target="_blank" rel="noopener">Pedro Afonso</a>, ' +
-        '<a href="https://transparencia.presidentekennedy.to.gov.br/" target="_blank" rel="noopener">Presidente Kennedy</a>, ' +
-        '<a href="https://transparencia.santaterezadotocantins.to.gov.br/" target="_blank" rel="noopener">Santa Tereza do Tocantins</a>, ' +
-        '<a href="https://transparencia.silvanopolis.to.gov.br/" target="_blank" rel="noopener">Silvanópolis</a> e ' +
-        '<a href="https://transparencia.tocantinopolis.to.gov.br/" target="_blank" rel="noopener">Tocantinópolis</a>. A coleta dos dados desses portais ainda precisa de conferência (as páginas carregam por JavaScript).</li>' +
-        '</ul>' +
-        '<h4>Bloquearam o robô (ficam como links de consulta)</h4><ul>' +
-        '<li><a href="https://www.transparencia.to.gov.br/" target="_blank" rel="noopener">Portal da Transparência do TO</a> — não respondeu de fora do Brasil; os dados estaduais entram pelo Contas à Vista.</li>' +
-        '<li><a href="https://dadosabertos.palmas.to.gov.br/" target="_blank" rel="noopener">Dados Abertos de Palmas</a> e <a href="http://integracao.palmas.to.gov.br/apirest/" target="_blank" rel="noopener">API antiga (integracao.palmas.to.gov.br)</a> — não responderam.</li>' +
-        '<li><a href="https://diariooficial.to.gov.br/" target="_blank" rel="noopener">Diário Oficial do TO</a> — não respondeu.</li>' +
-        '<li><a href="https://www.mpto.mp.br/transparencia" target="_blank" rel="noopener">Ministério Público do TO</a> e <a href="https://www.tjto.jus.br/transparencia" target="_blank" rel="noopener">Tribunal de Justiça do TO</a> — bloquearam o robô (403).</li>' +
-        '<li><a href="https://dados.gov.br/" target="_blank" rel="noopener">dados.gov.br</a>, <a href="https://portaldatransparencia.gov.br/" target="_blank" rel="noopener">Portal da Transparência Federal</a> e <a href="https://api.portaldatransparencia.gov.br/" target="_blank" rel="noopener">sua API</a> — pedem chave de acesso.</li>' +
-        '<li><a href="https://www.trt10.jus.br/" target="_blank" rel="noopener">TRT da 10ª Região</a> (403), <a href="https://www.anatel.gov.br/dadosabertos/" target="_blank" rel="noopener">ANATEL</a> (403) e FUNAI (401) — bloquearam o robô.</li>' +
-        '<li>Naturatins, ATR-TO, Jucetins, Tocantins Parcerias, SSP-TO e Receita Federal (CNPJ) — não responderam (tempo esgotado). A API nova do DATASUS recusou a conexão; os dados de saúde ficam como link.</li>' +
-        '<li>Na 3ª rodada: CAPES, SICAR, Embrapa e UFNT (tempo esgotado); OpenDataSUS e BNDES (conexão recusada); Codevasf e Caixa (403); TST (202); CNJ, TRF1, STJ, MPF, ANS, ANVISA, MAPA e AGU (página não encontrada nos endereços testados); SEFAZ-TO, PGE-TO, CGE-TO, SEPLAN-TO, SESAU-TO, SEDUC-TO, PM-TO, Bombeiros-TO, FAPT, Ruraltins, Adapec, Itertins, ATR-TO, Procon-TO e Casa Civil do TO (tempo esgotado); portal de Recursolândia (serviço indisponível).</li>' +
-        '<li>Na 5ª rodada: IBGE (páginas), SIDRA e Mapas do IBGE (403), data.worldbank.org, IADB, data.oecd.org, oecd.org, data.unicef.org, undp.org, ilostat.ilo.org, cepal.org, datahub.itu.int, eiti.org, opengovpartnership.org e mercosur.int (403); ANEEL (antigo), SALIC e data.gov.in, e-gov.go.jp e datos.gob.mx (403); UNESCO, UNESCO Brasil, UNODC Dados, data.paho.org, Planalto (conexão encerrada), dadosabertos.cnj.jus.br e dados.mj.gov.br (endereço não encontrado); ANTAQ, Ministério das Comunicações, Ministério do Esporte, MJ e SENASP (falha de SSL); data.gov.au (503), datos.gob.ar (502) e MDIC Balança Comercial (endereço não encontrado).</li>' +
-        '</ul></div>' +
+        '<div class="panel"><h3>Catálogo de fontes oficiais</h3>' +
+        '<p>O robô testou 1.567 endereços candidatos em cinco rodadas (25/12/2026) e manteve no catálogo as fontes oficiais que responderam. Cada município e cada órgão aparece uma vez: quando a mesma prefeitura ou câmara tinha site oficial e portal de transparência, ficou só o portal que publica os dados' +
+        (fontes && fontes.duplicadas_removidas ? ' (' + n(fontes.duplicadas_removidas) + ' endereços repetidos saíram do catálogo)' : '') +
+        '. As fontes que bloquearam o robô ficam como links de consulta manual; as que já estão integradas à coleta estão listadas acima. O catálogo completo, com link e descrição de cada fonte, está abaixo.</p></div>' +
         (fontes && fontes.categorias && fontes.categorias.length ?
           '<div class="panel"><h3>Catálogo de fontes oficiais: ' + n(fontes.total) + ' fontes em ' + n(fontes.categorias.length) + ' categorias</h3>' +
           '<p>' + esc(fontes.nota || '') + '</p>' +
@@ -2738,8 +2679,70 @@
       conteudo.innerHTML = html;
     }).catch(function (err) {
       conteudo.innerHTML = '<div class="aviso">Não foi possível carregar os dados: ' + esc(err.message) +
-        '. Tente de novo em alguns segundos.</div>';
+        '. Tente de novo em alguns segundos. <button type="button" class="btn ghost" id="btn-tentar">Tentar de novo</button></div>';
+      var bt = el('btn-tentar');
+      if (bt) bt.addEventListener('click', render);
       console.error(err);
+    });
+  }
+
+  function mostrarMeta() {
+    if (!meta) return;
+    if (meta.repo) {
+      var lc = el('link-correcao');
+      if (lc) { lc.href = meta.repo + '/issues'; lc.hidden = false; }
+      var sc = el('sem-correcao');
+      if (sc) sc.hidden = true;
+    }
+    var dt = new Date(meta.gerado_em);
+    var horas = isNaN(dt.getTime()) ? 0 : (Date.now() - dt.getTime()) / 3600000;
+    var txt = 'Dados coletados em ' + dt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Araguaina' }) +
+      '. O robô coleta 1 ou 2 vezes por dia, em horários sorteados, com pelo menos 4 horas de intervalo. Se a coleta falhar, tenta de novo depois de 3 a 5 horas.';
+    if (horas > 36) txt += ' Os dados podem estar desatualizados: a última coleta tem mais de 36 horas.';
+    var up = el('atualizado');
+    if (up) up.textContent = txt;
+    var av = el('aviso-fonte');
+    if (av) {
+      if (meta.erros && meta.erros.length) {
+        av.hidden = false;
+        av.textContent = 'Atenção: a coleta de hoje teve problema em: ' + meta.erros.map(function (e) { return e.bloco; }).join(', ') + '. Veja "Fontes e método".';
+      } else if (horas > 36) {
+        av.hidden = false;
+        av.textContent = 'Os dados do site são da última coleta concluída (' + dt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Araguaina' }) + '). O robô tenta de novo na próxima hora.';
+      } else {
+        av.hidden = true;
+      }
+    }
+  }
+
+  function verificarAtualizacao() {
+    var bt = el('btn-atualizar');
+    var antes = meta && meta.gerado_em;
+    function rotulo(t, tempo) {
+      if (!bt) return;
+      bt.textContent = t;
+      setTimeout(function () { bt.textContent = 'Verificar dados novos'; }, tempo || 2500);
+    }
+    if (bt) { bt.disabled = true; bt.textContent = 'Verificando…'; }
+    fetch(D + 'meta.json?ts=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (m) {
+      if (meta && antes && m.gerado_em === antes) {
+        if (bt) bt.disabled = false;
+        rotulo('Sem dados novos');
+        return;
+      }
+      meta = m;
+      cache = {}; INDICE = null; RESUMO = null; EXTRAS = null; BUSCA.p = null; BUSCA.idx = null;
+      mostrarMeta();
+      preencherTopo();
+      render();
+      if (bt) bt.disabled = false;
+      rotulo('Dados atualizados');
+    }).catch(function () {
+      if (bt) bt.disabled = false;
+      rotulo('Não foi possível verificar');
     });
   }
 
@@ -2765,26 +2768,17 @@
   function iniciar() {
     ligarTemas();
     montarMenu();
-    preencherTopo();
+    window.addEventListener('hashchange', render);
+    var bt = el('btn-atualizar');
+    if (bt) bt.addEventListener('click', verificarAtualizacao);
+    // O meta.json vem primeiro: a data dele entra no endereço dos outros dados e evita usar cópia antiga do cache.
     get('meta.json').then(function (m) {
       meta = m;
-      if (m.repo) {
-        var lc = el('link-correcao');
-        lc.href = m.repo + '/issues';
-        lc.hidden = false;
-        el('sem-correcao').hidden = true;
-      }
-      var dt = new Date(m.gerado_em);
-      el('atualizado').textContent = 'Dados coletados em ' + dt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Araguaina' }) +
-        '. O robô coleta 1 ou 2 vezes por dia, em horários sorteados, com pelo menos 4 horas de intervalo. Se a coleta falhar, tenta de novo depois de 3 a 5 horas.';
-      if (m.erros && m.erros.length) {
-        var av = el('aviso-fonte');
-        av.hidden = false;
-        av.textContent = 'Atenção: a coleta de hoje teve problema em: ' + m.erros.map(function (e) { return e.bloco; }).join(', ') + '. Veja "Fontes e método".';
-      }
-    }).catch(function () { /* segue sem meta */ });
-    window.addEventListener('hashchange', render);
-    render();
+      mostrarMeta();
+    }).catch(function () { /* segue sem meta */ }).then(function () {
+      preencherTopo();
+      render();
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);

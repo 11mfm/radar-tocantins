@@ -32,10 +32,17 @@ próprio. O site não dá nota nem opinião.
   entre uma coleta e a seguinte. O estado fica em `.github/agenda.json`, versionado no repositório.
 - O plano sorteado é gravado de volta no repositório logo após a decisão (`Salvar plano da agenda`), mesmo quando
   não é hora de coletar; sem isso cada disparo por hora sorteava um plano novo.
-- Se a coleta falhar, o robô agenda nova tentativa para **3 a 5 horas** depois. Uma coleta marcada como em curso
+- Se a coleta falhar, o robô agenda nova tentativa para **3 a 5 horas** depois. A nova tentativa e a trava de
+  coleta em curso passam para o dia seguinte quando o relógio vira a meia-noite. Uma coleta marcada como em curso
   por mais de 90 minutos é tratada como travada e não bloqueia as seguintes.
 - Execução manual (`workflow_dispatch`) roda na hora e não mexe no sorteio.
-- Se a coleta falhar ou faltar arquivo, o site **não publica** e fica com a última versão boa.
+- Se a coleta falhar, ou se a conferência não achar algum arquivo obrigatório, o site **não publica**, fica com a
+  última versão boa e a agenda registra falha (nova tentativa em 3 a 5 horas).
+- `meta.json` guarda a data de cada arquivo de dados (`arquivos`) e se a coleta foi parcial (`parcial`).
+- No topo do site, o botão **Verificar dados novos** busca o `meta.json` mais novo; quando há coleta nova, o site
+  limpa o cache do navegador e recarrega os dados. Cada arquivo de dados é pedido com a data da coleta no
+  endereço (`?v=...`), para o navegador não usar a cópia antiga. Se a última coleta tiver mais de 36 horas, o
+  site mostra um aviso.
 
 Testar a agenda localmente:
 
@@ -51,6 +58,7 @@ RADAR_AGENDA_ARQUIVO=/tmp/agenda.json python3 coleta/agenda.py concluir falha --
 - `site/dados/tce_to.json` — contratos, licitações, diárias e servidores ativos do TCE-TO.
 - `site/dados/palmas_contratos.json`, `site/dados/palmas_sancoes.json`, `site/dados/palmas_folha.json` — contratos, aditivos, distratos, sanções administrativas e folha da Prefeitura de Palmas (Portal do Cidadão).
 - `site/dados/nucleogov.json` — resumo por portal dos 41 portais NucleoGov do interior (prefeituras e câmaras): despesas, diárias, licitações, contratos, sanções, emendas e folha, com os maiores itens e o link do portal.
+- `site/dados/fontes.json` — catálogo de fontes oficiais conferidas (547 fontes em 18 categorias, sem repetição de município ou órgão); é a lista que o robô usa para achar os portais NucleoGov.
 - Os quatro JSON novos são carregados sob demanda (aba ou busca), para o Início continuar leve.
 - `coleta/agenda.py` — sorteio de horários, intervalo mínimo e nova tentativa após falha.
 - `site/` — site estático (HTML + CSS + JS puro), sem build. Lê os JSON de `site/dados/`.
@@ -96,8 +104,11 @@ temas, eleitos de 2026, guias e as seções do site (mais de 30 mil registros; o
 - **Sugestões ao digitar**: lista de pessoas, órgãos, temas, empresas e seções do site; funciona com o teclado
   (setas, Enter, Esc).
 - **Filtros e ordenação**: filtrar por tipo (Câmara de Palmas, Assembleia do TO, Emendas, Despesas, Diárias,
-  Licitações, TCE-TO, Contratos e sanções, Salários e folha, Contatos e comissões, Eleitos 2026, Guia, Seções do site) e ordenar por relevância ou mais
+  Licitações, TCE-TO, Municípios e câmaras, Contratos e sanções, Salários e folha, Contatos e comissões, Eleitos 2026, Guia, Seções do site) e ordenar por relevância ou mais
   recentes; "Mostrar mais resultados" amplia a lista.
+- **Interior do Tocantins**: a busca lê o resumo de cada portal NucleoGov (despesas, diárias, licitações, contratos,
+  emendas, folha e sanções) e os maiores itens de cada um (despesas, diárias, licitações, contratos, emendas,
+  sanções e os maiores salários quando o portal informa valores).
 - **Recomendações**: sem busca, a aba mostra blocos de sugestões (pessoas, dinheiro público, trabalho na Câmara e
   na Assembleia, quem manda e quanto custa, temas e guias do Quem Resolve?); com resultados, mostra "Pesquisas
   relacionadas" com base no que foi digitado.
@@ -205,20 +216,25 @@ O robô testou 1.567 endereços candidatos em cinco rodadas (municípios do TO, 
 organismos internacionais e portais de dados abertos de outros governos) e confirmou 693 fontes que responderam
 HTTP 200 com conteúdo. A 5ª rodada testou 252 endereços novos e confirmou 128 fontes: 3 do Tocantins, 58 do
 governo federal e do Legislativo, 53 organismos internacionais e 14 portais de dados abertos de governos de outros
-países. A lista completa, com link e descrição de cada fonte, fica em `site/dados/fontes.json` e é mostrada na
-aba **Fontes e método**, agrupada por categoria. Portais que carregam os dados por JavaScript entram como fonte
+países.
+
+Revisão do catálogo em 27/12/2026: cada município e cada órgão aparece uma vez. Quando a mesma prefeitura ou
+câmara tinha site oficial e portal de transparência, ficou só o portal que publica os dados (ou o site, quando não
+há portal); a câmara que tem portal de transparência ou NucleoGov pode manter também o SAPL, que traz o processo
+legislativo. Saíram **146 endereços repetidos**; o catálogo ficou com **547 fontes em 18 categorias**. A lista
+completa, com link e descrição de cada fonte, fica em `site/dados/fontes.json` e é mostrada na aba
+**Fontes e método**, agrupada por categoria. Portais que carregam os dados por JavaScript entram como fonte
 oficial, mas a coleta automática dos números ainda precisa de conferência.
 
 | Categoria | Fontes |
 |---|---:|
 | Tocantins — Estado e órgãos estaduais | 10 |
-| Prefeituras do Tocantins — sites oficiais | 113 |
+| Prefeituras do Tocantins — sites oficiais | 57 |
 | Prefeituras — Portal do Cidadão / acesso à informação (NucleoGov) | 22 |
-| Prefeituras — portais de transparência | 34 |
-| Prefeituras — portais de transparência em sistemas próprios | 16 |
-| Câmaras municipais do Tocantins — sites oficiais | 134 |
+| Prefeituras — portais de transparência | 32 |
+| Câmaras municipais do Tocantins — sites oficiais | 65 |
 | Câmaras — acesso à informação (NucleoGov) | 19 |
-| Câmaras — portais de transparência | 36 |
+| Câmaras — portais de transparência | 33 |
 | Câmaras — SAPL (processo legislativo) | 39 |
 | Governo federal — economia, finanças e estatísticas | 47 |
 | Governo federal — transparência, controle e compras | 19 |
