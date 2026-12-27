@@ -62,13 +62,19 @@ jobs:
         if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1'
         with:
           path: site
+      # A publicação às vezes falha por instabilidade do GitHub Pages; tenta de novo uma vez.
       - uses: actions/deploy-pages@v4
+        id: deploy
+        continue-on-error: true
         if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1'
+      - uses: actions/deploy-pages@v4
+        id: deploy2
+        if: steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1' && steps.deploy.outcome == 'failure'
       - name: Registrar resultado na agenda
         if: always() && steps.coleta.outcome != 'skipped'
         env:
-          # Só é 'ok' se a coleta e a conferência dos arquivos passarem; senão agenda nova tentativa.
-          RESULTADO: ${{ (steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1') && 'ok' || 'falha' }}
+          # Só é 'ok' se a coleta, a conferência e a publicação passarem; senão agenda nova tentativa.
+          RESULTADO: ${{ (steps.coleta.outcome == 'success' && steps.confere.outputs.ok == '1' && (steps.deploy.outcome == 'success' || steps.deploy2.outcome == 'success')) && 'ok' || 'falha' }}
         run: |
           python3 coleta/agenda.py concluir "$RESULTADO"
           git config user.name "github-actions[bot]"
