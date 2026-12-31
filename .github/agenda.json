@@ -7,8 +7,8 @@
   "2026-12-31T15:00"
  ],
  "proximo": null,
- "em_curso": "2026-12-31T15:44",
- "ultima": "2026-12-27T10:50",
+ "em_curso": null,
+ "ultima": "2026-12-31T15:58",
  "ultima_tentativa": "2026-12-31T15:44",
  "resultado": "ok",
  "falhas": 0
