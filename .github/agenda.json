@@ -3,11 +3,13 @@
  "plano": [
   "2026-12-31T15:00"
  ],
- "feitas": [],
+ "feitas": [
+  "2026-12-31T15:00"
+ ],
  "proximo": null,
- "em_curso": null,
+ "em_curso": "2026-12-31T15:44",
  "ultima": "2026-12-27T10:50",
- "ultima_tentativa": "2026-12-26T21:45",
+ "ultima_tentativa": "2026-12-31T15:44",
  "resultado": "ok",
  "falhas": 0
 }
