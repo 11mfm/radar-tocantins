@@ -3,7 +3,9 @@
  "plano": [
   "2027-01-02T12:00"
  ],
- "feitas": [],
+ "feitas": [
+  "2027-01-02T12:00"
+ ],
  "proximo": null,
  "em_curso": null,
  "ultima": "2026-12-31T15:58",
